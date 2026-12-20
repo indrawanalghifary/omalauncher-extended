@@ -185,7 +185,22 @@ class Proot(
             runtimeDir.mkdirs()
         }
         if (useKsu && rootfs.isDirectory) {
-            ensureHostAccess(home, File(home, ".config"), File(home, MISE_GLOBAL_CONFIG))
+            val hostDirs =
+                listOf(
+                    File(home, ".local/state/omalauncher"),
+                    File(home, ".local/state/omarchy/current/theme"),
+                    File(home, ".local/share/icons/hicolor/256x256/apps"),
+                    applications,
+                )
+            ensureHostAccess(
+                home,
+                File(home, ".config"),
+                File(home, MISE_GLOBAL_CONFIG),
+                File(home, ".local/state"),
+                File(home, ".local/share"),
+                *hostDirs.toTypedArray(),
+            )
+            hostDirs.forEach { it.mkdirs() }
         }
         // proot skips a bind whose host directory is missing, and the guest would then write into the rootfs.
         // The empty mount points make the bound directories show up in listings of their parents.
