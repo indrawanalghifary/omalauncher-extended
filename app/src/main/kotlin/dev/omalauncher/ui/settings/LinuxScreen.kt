@@ -82,7 +82,11 @@ fun LinuxScreen(
             when (val s = state) {
                 LinuxState.Checking -> BasicText(stringResource(R.string.settings_checking), style = Mono.copy(color = Palette.muted))
                 LinuxState.NotInstalled -> InstallOffer(runtime)
-                is LinuxState.Installing, is LinuxState.Failed -> LinuxProgress(s, runtime.bootstrap.chosenAgents, runtime::retryLinux, runtime::cancelLinux.takeIf { runtime.bootstrap.cancellable })
+                is LinuxState.Installing, is LinuxState.Failed -> {
+                    LinuxProgress(s, runtime.bootstrap.chosenAgents, runtime::retryLinux, runtime::cancelLinux.takeIf { runtime.bootstrap.cancellable })
+                    Spacer(Modifier.height(12.dp))
+                    KsuChrootRow(runtime)
+                }
                 LinuxState.Installed -> Installed(runtime, onSnapshots)
                 LinuxState.Removing -> BasicText(stringResource(R.string.linux_removing), style = Mono.copy(color = Palette.accent))
             }
@@ -124,6 +128,8 @@ private fun InstallOffer(runtime: Runtime) {
     }
     Spacer(Modifier.height(24.dp))
     AgentPicker(picked) { bin -> picked = if (bin in picked) picked - bin else picked + bin }
+    Spacer(Modifier.height(16.dp))
+    KsuChrootRow(runtime)
 }
 
 @Composable
@@ -294,6 +300,12 @@ private fun KsuChrootRow(runtime: Runtime) {
             Column(Modifier.weight(1f)) {
                 BasicText(stringResource(R.string.linux_ksu_title), style = Mono.copy(fontSize = TextSize.Item))
                 BasicText(stringResource(statusRes), style = Mono.copy(color = statusColor, fontSize = TextSize.Small))
+                if (on && !granted) {
+                    val diag = KernelSu.lastProbeDiag()
+                    if (diag.isNotEmpty()) {
+                        BasicText(diag, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                    }
+                }
             }
             val passed = Modifier.takesPassedKeys().passesKeys()
             if (on) {

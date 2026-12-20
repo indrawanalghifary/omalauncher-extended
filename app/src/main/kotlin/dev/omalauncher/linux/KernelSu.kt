@@ -1,6 +1,7 @@
 package dev.omalauncher.linux
 
 import android.os.Looper
+import android.util.Log
 import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -39,6 +40,8 @@ object KernelSu {
     @Volatile private var cachedChrootCapable: Boolean = false
 
     @Volatile private var cachedCapEff: String = ""
+
+    @Volatile private var cachedProbeDiag: String = ""
 
     @Volatile private var probedAt = 0L
 
@@ -94,11 +97,32 @@ object KernelSu {
 
     fun capEff(): String = cachedCapEff
 
+    fun lastProbeDiag(): String = cachedProbeDiag
+
     private fun probeNow(timeoutSeconds: Long = 3L): Boolean {
         val now = System.currentTimeMillis()
-        val res = runCatching { exec("id -u; grep '^CapEff:' /proc/self/status 2>/dev/null || true", timeoutSeconds = timeoutSeconds) }.getOrNull()
-        val parsed = res?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
+        val probeScript = "id -u; grep '^CapEff:' /proc/self/status 2>/dev/null || true"
+        var usedMaster = false
+        var res = runCatching { exec(probeScript, timeoutSeconds = timeoutSeconds, mountMaster = false) }.getOrNull()
+        var parsed = res?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
+        if (parsed?.first != true || parsed.second != true) {
+            val resMm = runCatching { exec(probeScript, timeoutSeconds = timeoutSeconds, mountMaster = true) }.getOrNull()
+            val parsedMm = resMm?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
+            if (parsedMm?.first == true && (parsed?.first != true || parsedMm.second)) {
+                usedMaster = true
+                res = resMm
+                parsed = parsedMm
+            } else if (resMm != null && (res == null || !res.ok)) {
+                usedMaster = true
+                res = resMm
+            }
+        }
         val ok = parsed?.first == true
+        val diag = "su=${suBinary()} mm=$usedMaster exit=${res?.exitCode} ok=$ok capOk=${parsed?.second} cap=${parsed?.third} out=${res?.output?.replace("\n", " | ")?.take(180)}"
+        cachedProbeDiag = diag
+        if (!ok || parsed?.second != true) {
+            Log.w("ksu-probe", diag)
+        }
         cachedAvailable = ok
         cachedChrootCapable = ok && (parsed?.second == true)
         cachedCapEff = parsed?.third.orEmpty()
@@ -108,7 +132,7 @@ object KernelSu {
 
     internal fun parseProbeOutput(text: String): Triple<Boolean, Boolean, String> {
         val lines = text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val isRoot = lines.firstOrNull() == "0"
+        val isRoot = lines.any { it == "0" }
         val capHex =
             lines.firstOrNull { it.startsWith("CapEff:") }
                 ?.substringAfter(':')
@@ -149,6 +173,11 @@ object KernelSu {
         val process =
             try {
                 ProcessBuilder(suCommand(script, mountMaster = mountMaster))
+                    .apply {
+                        environment().putIfAbsent("PATH", "/system/bin:/debug_ramdisk:/sbin:/data/adb/ksu/bin")
+                        environment().putIfAbsent("ANDROID_ROOT", "/system")
+                        environment().putIfAbsent("ANDROID_DATA", "/data")
+                    }
                     .redirectErrorStream(true)
                     .start()
             } catch (e: Exception) {
