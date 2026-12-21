@@ -86,6 +86,7 @@ import dev.omalauncher.Runtime
 import dev.omalauncher.VoiceActivity
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
+import dev.omalauncher.system.AppLanguage
 import dev.omalauncher.system.declares
 import dev.omalauncher.system.hasPermission
 import dev.omalauncher.ui.CodeBlock
