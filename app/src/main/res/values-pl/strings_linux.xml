@@ -310,4 +310,7 @@
     <string name="linux_storage_ro">pamięć: tylko odczyt</string>
     <string name="linux_storage_rw">pamięć: odczyt/zapis</string>
     <string name="linux_storage_off">pamięć: wył.</string>
+    <string name="terminal_sessions">sesje</string>
+    <string name="terminal_new_session">nowa sesja</string>
+    <string name="terminal_close_session">zamknij sesję</string>
 </resources>

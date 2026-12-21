@@ -121,4 +121,20 @@
     <string name="voice_attach_paste">yapıştır</string>
     <string name="voice_attach_failed">resim eklenemedi</string>
     <string name="voice_detach">kaldır</string>
+    <string name="voice_stt_mode">ses girişi modu</string>
+    <string name="voice_tts_mode">ses çıkışı modu</string>
+    <string name="voice_mode_auto">otomatik</string>
+    <string name="voice_mode_cloud">bulut API</string>
+    <string name="voice_cloud_url">API temel URL\'si</string>
+    <string name="voice_cloud_key">API anahtarı</string>
+    <string name="voice_cloud_stt_model">STT modeli</string>
+    <string name="voice_cloud_tts_model">TTS modeli</string>
+    <string name="voice_cloud_tts_voice">TTS sesi</string>
+    <string name="voice_overlay">yüzen ses</string>
+    <string name="voice_overlay_expand">genişlet</string>
+    <string name="voice_overlay_minimize">küçült</string>
+    <string name="voice_overlay_fullscreen">tam aç</string>
+    <string name="voice_overlay_close">kapat</string>
+    <string name="voice_overlay_channel">Yüzen ses</string>
+    <string name="voice_overlay_running">Yüzen ses etkin</string>
 </resources>

@@ -241,4 +241,7 @@
     <string name="linux_storage_ro">存储：只读</string>
     <string name="linux_storage_rw">存储：读写</string>
     <string name="linux_storage_off">存储：关</string>
+    <string name="terminal_sessions">会话</string>
+    <string name="terminal_new_session">新建会话</string>
+    <string name="terminal_close_session">关闭会话</string>
 </resources>

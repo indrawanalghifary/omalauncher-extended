@@ -163,4 +163,20 @@
     <string name="voice_attach_failed">couldn\'t attach that picture</string>
     <!-- Takes a picture or pasted text off the message before it's sent. -->
     <string name="voice_detach">remove</string>
+    <string name="voice_stt_mode">speech input mode</string>
+    <string name="voice_tts_mode">speech output mode</string>
+    <string name="voice_mode_auto">auto</string>
+    <string name="voice_mode_cloud">cloud API</string>
+    <string name="voice_cloud_url">API base URL</string>
+    <string name="voice_cloud_key">API key</string>
+    <string name="voice_cloud_stt_model">STT model</string>
+    <string name="voice_cloud_tts_model">TTS model</string>
+    <string name="voice_cloud_tts_voice">TTS voice</string>
+    <string name="voice_overlay">floating voice</string>
+    <string name="voice_overlay_expand">expand</string>
+    <string name="voice_overlay_minimize">minimize</string>
+    <string name="voice_overlay_fullscreen">open full</string>
+    <string name="voice_overlay_close">close</string>
+    <string name="voice_overlay_channel">Floating voice</string>
+    <string name="voice_overlay_running">Floating voice active</string>
 </resources>

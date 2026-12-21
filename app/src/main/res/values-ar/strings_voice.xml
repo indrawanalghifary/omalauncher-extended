@@ -167,4 +167,20 @@
     <string name="voice_attach_failed">تعذر إرفاق هذه الصورة</string>
     <!-- Takes a picture or pasted text off the message before it's sent. -->
     <string name="voice_detach">إزالة</string>
+    <string name="voice_stt_mode">وضع إدخال الصوت</string>
+    <string name="voice_tts_mode">وضع إخراج الصوت</string>
+    <string name="voice_mode_auto">تلقائي</string>
+    <string name="voice_mode_cloud">API سحابي</string>
+    <string name="voice_cloud_url">عنوان URL الأساسي لـ API</string>
+    <string name="voice_cloud_key">مفتاح API</string>
+    <string name="voice_cloud_stt_model">نموذج STT</string>
+    <string name="voice_cloud_tts_model">نموذج TTS</string>
+    <string name="voice_cloud_tts_voice">صوت TTS</string>
+    <string name="voice_overlay">صوت عائم</string>
+    <string name="voice_overlay_expand">توسيع</string>
+    <string name="voice_overlay_minimize">تصغير</string>
+    <string name="voice_overlay_fullscreen">فتح كامل</string>
+    <string name="voice_overlay_close">إغلاق</string>
+    <string name="voice_overlay_channel">الصوت العائم</string>
+    <string name="voice_overlay_running">الصوت العائم نشط</string>
 </resources>

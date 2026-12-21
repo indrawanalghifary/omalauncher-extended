@@ -120,4 +120,20 @@
     <string name="voice_attach_paste">tempel</string>
     <string name="voice_attach_failed">gambar itu tidak bisa dilampirkan</string>
     <string name="voice_detach">hapus</string>
+    <string name="voice_stt_mode">mode input suara</string>
+    <string name="voice_tts_mode">mode output suara</string>
+    <string name="voice_mode_auto">otomatis</string>
+    <string name="voice_mode_cloud">API cloud</string>
+    <string name="voice_cloud_url">URL dasar API</string>
+    <string name="voice_cloud_key">kunci API</string>
+    <string name="voice_cloud_stt_model">model STT</string>
+    <string name="voice_cloud_tts_model">model TTS</string>
+    <string name="voice_cloud_tts_voice">suara TTS</string>
+    <string name="voice_overlay">suara mengambang</string>
+    <string name="voice_overlay_expand">perluas</string>
+    <string name="voice_overlay_minimize">kecilkan</string>
+    <string name="voice_overlay_fullscreen">buka penuh</string>
+    <string name="voice_overlay_close">tutup</string>
+    <string name="voice_overlay_channel">Suara mengambang</string>
+    <string name="voice_overlay_running">Suara mengambang aktif</string>
 </resources>

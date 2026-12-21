@@ -255,4 +255,7 @@
     <string name="linux_storage_ro">сховище: лише читання</string>
     <string name="linux_storage_rw">сховище: читання/запис</string>
     <string name="linux_storage_off">сховище: вимк</string>
+    <string name="terminal_sessions">сесії</string>
+    <string name="terminal_new_session">нова сесія</string>
+    <string name="terminal_close_session">закрити сесію</string>
 </resources>

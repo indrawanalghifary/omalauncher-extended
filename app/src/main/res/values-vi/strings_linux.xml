@@ -255,4 +255,7 @@
     <string name="linux_storage_ro">bộ nhớ: chỉ đọc</string>
     <string name="linux_storage_rw">bộ nhớ: đọc/ghi</string>
     <string name="linux_storage_off">bộ nhớ: tắt</string>
+    <string name="terminal_sessions">phiên</string>
+    <string name="terminal_new_session">phiên mới</string>
+    <string name="terminal_close_session">đóng phiên</string>
 </resources>

@@ -163,4 +163,20 @@
     <string name="voice_attach_failed">آن تصویر پیوست نشد</string>
     <!-- Takes a picture or pasted text off the message before it's sent. -->
     <string name="voice_detach">برداشتن</string>
+    <string name="voice_stt_mode">حالت ورودی صدا</string>
+    <string name="voice_tts_mode">حالت خروجی صدا</string>
+    <string name="voice_mode_auto">خودکار</string>
+    <string name="voice_mode_cloud">API ابری</string>
+    <string name="voice_cloud_url">آدرس پایه API</string>
+    <string name="voice_cloud_key">کلید API</string>
+    <string name="voice_cloud_stt_model">مدل STT</string>
+    <string name="voice_cloud_tts_model">مدل TTS</string>
+    <string name="voice_cloud_tts_voice">صدای TTS</string>
+    <string name="voice_overlay">صدای شناور</string>
+    <string name="voice_overlay_expand">باز کردن</string>
+    <string name="voice_overlay_minimize">کوچک کردن</string>
+    <string name="voice_overlay_fullscreen">باز کردن کامل</string>
+    <string name="voice_overlay_close">بستن</string>
+    <string name="voice_overlay_channel">صدای شناور</string>
+    <string name="voice_overlay_running">صدای شناور فعال است</string>
 </resources>

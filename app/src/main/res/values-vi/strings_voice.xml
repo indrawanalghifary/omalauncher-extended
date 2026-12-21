@@ -156,4 +156,20 @@
     <string name="voice_attach_paste">dán</string>
     <string name="voice_attach_failed">không đính kèm được ảnh đó</string>
     <string name="voice_detach">bỏ</string>
+    <string name="voice_stt_mode">chế độ nhập giọng nói</string>
+    <string name="voice_tts_mode">chế độ đầu ra giọng nói</string>
+    <string name="voice_mode_auto">tự động</string>
+    <string name="voice_mode_cloud">API đám mây</string>
+    <string name="voice_cloud_url">URL gốc của API</string>
+    <string name="voice_cloud_key">khóa API</string>
+    <string name="voice_cloud_stt_model">mô hình STT</string>
+    <string name="voice_cloud_tts_model">mô hình TTS</string>
+    <string name="voice_cloud_tts_voice">giọng TTS</string>
+    <string name="voice_overlay">giọng nói nổi</string>
+    <string name="voice_overlay_expand">mở rộng</string>
+    <string name="voice_overlay_minimize">thu gọn</string>
+    <string name="voice_overlay_fullscreen">mở đầy đủ</string>
+    <string name="voice_overlay_close">đóng</string>
+    <string name="voice_overlay_channel">Giọng nói nổi</string>
+    <string name="voice_overlay_running">Giọng nói nổi đang hoạt động</string>
 </resources>

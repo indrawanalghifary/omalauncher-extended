@@ -60,6 +60,7 @@ class Speech(
     private var recognizer: SpeechRecognizer? = null
 
     private var parakeet: Parakeet? = null
+    private var cloudStt: CloudStt? = null
     private var onDevice = onDeviceAvailable(context) && !pickedOther(context)
     private var finished = ""
 
@@ -112,11 +113,57 @@ class Speech(
         listening = true
         retried = false
         heard()
+        val cfg = OnlineVoiceStore.get(context)
         when {
+            cfg.sttMode == SttMode.Cloud && cfg.cloudSttReady -> listenWithCloud(cfg)
+            cfg.sttMode == SttMode.AndroidOnline -> {
+                onDevice = false
+                if (regularService(context) == null) speakNow() else listen()
+            }
             ParakeetModel.used(context, wanted()) -> listenWithParakeet()
             !onDeviceAvailable && regularService(context) == null -> speakNow()
             else -> listen()
         }
+    }
+
+    private fun listenWithCloud(cfg: OnlineVoiceConfig) {
+        lateinit var c: CloudStt
+        c =
+            CloudStt(
+                context,
+                cfg,
+                wanted(),
+                quietStop,
+                waitStop,
+                object : CloudStt.Events {
+                    private val current get() = c === cloudStt
+
+                    override fun ready() {
+                        if (current) preparing = false
+                    }
+
+                    override fun level(level: Float) {
+                        if (current) this@Speech.level = level
+                    }
+
+                    override fun transcribed(text: String) {
+                        if (!current) return
+                        finished = join(finished, text)
+                        partial = ""
+                        this@Speech.text = finished
+                    }
+
+                    override fun ended(error: String?) {
+                        if (!current) return
+                        if (error != null && this@Speech.text.isBlank()) this@Speech.error = error
+                        cloudStt = null
+                        finish()
+                    }
+                },
+            )
+        cloudStt = c
+        preparing = true
+        c.start()
     }
 
     private fun listenWithParakeet() {
@@ -184,6 +231,7 @@ class Speech(
 
     fun stop() {
         held = false
+        cloudStt?.let { return it.stop() }
         parakeet?.let { return it.stop() }
         if (listening && recognizer == null && pending == null && speakingNow != null) return
         val r = recognizer?.takeIf { pending == null } ?: return finish()
@@ -196,6 +244,7 @@ class Speech(
         finished = ""
         partial = ""
         text = ""
+        cloudStt?.let { return it.erase() }
         parakeet?.let { return it.erase() }
         val r = recognizer?.takeIf { pending == null } ?: return
         guarded {
@@ -212,6 +261,8 @@ class Speech(
         text = ""
         main.removeCallbacks(quiet)
         preparing = false
+        cloudStt?.cancel()
+        cloudStt = null
         parakeet?.cancel()
         parakeet = null
         recognizer?.destroy()
@@ -236,7 +287,7 @@ class Speech(
         recognizer?.destroy()
         val r =
             // onDeviceAvailable already means API 31+; the check is spelled out again for lint.
-            if (Build.VERSION.SDK_INT >= 31 && onDevice && onDeviceAvailable) {
+            if (Build.VERSION.SDK_INT >= 31 && onDevice && onDeviceAvailable && OnlineVoiceStore.get(context).sttMode != SttMode.AndroidOnline) {
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             } else {
                 SpeechRecognizer.createSpeechRecognizer(context, regularService(context))
@@ -322,7 +373,7 @@ class Speech(
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             // Offline when it can: but Google's Speech Services, asked so, won't go online for a language whose
             // offline model it hasn't downloaded (error 13), so not again for that one; see [Listener.onError].
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, key !in online)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, OnlineVoiceStore.get(context).sttMode != SttMode.AndroidOnline && key !in online)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             // Google's recognizers otherwise beep as they start and as they stop hearing anything, and take the audio
             // focus to, pausing what plays: read by both the on-device one and Speech Services.
@@ -516,7 +567,7 @@ class Speech(
     companion object {
         private const val TAG = "speech"
 
-        fun available(context: Context) = ParakeetModel.used(context, Locale.getDefault()) || onDeviceAvailable(context) || regularService(context) != null || canSpeakNow(context)
+        fun available(context: Context) = OnlineVoiceStore.get(context).let { it.sttMode == SttMode.Cloud && it.cloudSttReady } || ParakeetModel.used(context, Locale.getDefault()) || onDeviceAvailable(context) || regularService(context) != null || canSpeakNow(context)
 
         /**
          * Real recognizers say so with their android.speech meta-data; FUTO Voice Input has a stand-in without, that

@@ -134,6 +134,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -143,12 +145,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.max as maxDp
 import androidx.compose.ui.unit.min as minDp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.core.net.toUri
 import dev.omalauncher.system.AppLanguage
+import dev.omalauncher.system.declares
 import dev.omalauncher.R
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.Runtime
+import dev.omalauncher.voice.OnlineVoiceConfig
+import dev.omalauncher.voice.OnlineVoiceStore
 import dev.omalauncher.voice.Parakeet
+import dev.omalauncher.voice.SttMode
+import dev.omalauncher.voice.TtsMode
 import dev.omalauncher.voice.ModelFiles
 import dev.omalauncher.voice.ParakeetModel
 import dev.omalauncher.voice.SupertonicModel
@@ -377,6 +385,21 @@ fun VoiceScreen(
                         Chip(stringResource(R.string.voice_resume), Palette.accent) {
                             speech.cancel()
                             session.resume()
+                        }
+                    }
+                }
+                if (ready && context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW)) {
+                    Chip(stringResource(R.string.voice_overlay), if (VoiceOverlay.isShowing) Palette.accent else Palette.muted) {
+                        if (Settings.canDrawOverlays(context)) {
+                            speech.cancel()
+                            if (VoiceOverlay.show(context, runtime)) onExit()
+                        } else {
+                            val intent =
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
                         }
                     }
                 }
@@ -676,26 +699,29 @@ private fun VoiceSettings(
     }
 
     DialogFrame(onDismiss) {
-        BasicText(stringResource(R.string.voice_voice), style = Mono.copy(color = Palette.accent, fontSize = TextSize.Title))
+        Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            BasicText(stringResource(R.string.voice_voice), style = Mono.copy(color = Palette.accent, fontSize = TextSize.Title))
 
-        var pickLanguage by remember { mutableStateOf(false) }
-        Setting(stringResource(R.string.voice_language)) {
-            Box {
-                Pick(if (language == null) stringResource(R.string.voice_language_launcher, AppLanguage.name(launcher.language)) else AppLanguage.name(language)) { pickLanguage = true }
-                if (pickLanguage) {
-                    ChoicePopup(
-                        options = listOf<String?>(null) + languages,
-                        selected = language,
-                        position = BelowAnchorStart,
-                        onDismiss = { pickLanguage = false },
-                        onPick = { use(language = it, voice = null) },
-                        label = { it?.let(AppLanguage::name) ?: resources.getString(R.string.voice_language_launcher, AppLanguage.name(launcher.language)) },
-                    )
+            var pickLanguage by remember { mutableStateOf(false) }
+            Setting(stringResource(R.string.voice_language)) {
+                Box {
+                    Pick(if (language == null) stringResource(R.string.voice_language_launcher, AppLanguage.name(launcher.language)) else AppLanguage.name(language)) { pickLanguage = true }
+                    if (pickLanguage) {
+                        ChoicePopup(
+                            options = listOf<String?>(null) + languages,
+                            selected = language,
+                            position = BelowAnchorStart,
+                            onDismiss = { pickLanguage = false },
+                            onPick = { use(language = it, voice = null) },
+                            label = { it?.let(AppLanguage::name) ?: resources.getString(R.string.voice_language_launcher, AppLanguage.name(launcher.language)) },
+                        )
+                    }
                 }
             }
-        }
 
-        Recognition(speaker.locale)
+            OnlineVoiceControls()
+
+            Recognition(speaker.locale)
 
         Setting(stringResource(R.string.voice_send_after)) {
             Row {
@@ -766,6 +792,102 @@ private fun VoiceSettings(
         BracketAction(stringResource(R.string.voice_tts_settings), Palette.accent) {
             val settings = Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             runCatching { context.startActivity(settings) }.onFailure { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }
+        }
+    }
+}
+
+@Composable
+private fun OnlineVoiceControls() {
+    val context = LocalContext.current
+    val cfg = OnlineVoiceStore.get(context)
+
+    Setting(stringResource(R.string.voice_stt_mode)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chip(stringResource(R.string.voice_mode_auto), if (cfg.sttMode == SttMode.Auto) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(sttMode = SttMode.Auto) }
+            }
+            Chip(stringResource(R.string.voice_online), if (cfg.sttMode == SttMode.AndroidOnline) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(sttMode = SttMode.AndroidOnline) }
+            }
+            Chip(stringResource(R.string.voice_mode_cloud), if (cfg.sttMode == SttMode.Cloud) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(sttMode = SttMode.Cloud) }
+            }
+        }
+    }
+
+    Setting(stringResource(R.string.voice_tts_mode)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chip(stringResource(R.string.voice_mode_auto), if (cfg.ttsMode == TtsMode.Auto) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.Auto) }
+            }
+            Chip(stringResource(R.string.voice_online), if (cfg.ttsMode == TtsMode.AndroidOnline) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.AndroidOnline) }
+            }
+            Chip(stringResource(R.string.voice_mode_cloud), if (cfg.ttsMode == TtsMode.Cloud) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.Cloud) }
+            }
+        }
+    }
+
+    if (cfg.sttMode == SttMode.Cloud || cfg.ttsMode == TtsMode.Cloud) {
+        CloudField(stringResource(R.string.voice_cloud_url), cfg.baseUrl, OnlineVoiceConfig.DEFAULT_BASE_URL) { v ->
+            OnlineVoiceStore.update(context) { it.copy(baseUrl = v) }
+        }
+        CloudField(stringResource(R.string.voice_cloud_key), cfg.apiKey, "", secret = true) { v ->
+            OnlineVoiceStore.update(context) { it.copy(apiKey = v) }
+        }
+        if (cfg.sttMode == SttMode.Cloud) {
+            CloudField(stringResource(R.string.voice_cloud_stt_model), cfg.sttModel, OnlineVoiceConfig.DEFAULT_STT_MODEL) { v ->
+                OnlineVoiceStore.update(context) { it.copy(sttModel = v) }
+            }
+        }
+        if (cfg.ttsMode == TtsMode.Cloud) {
+            CloudField(stringResource(R.string.voice_cloud_tts_model), cfg.ttsModel, OnlineVoiceConfig.DEFAULT_TTS_MODEL) { v ->
+                OnlineVoiceStore.update(context) { it.copy(ttsModel = v) }
+            }
+            CloudField(stringResource(R.string.voice_cloud_tts_voice), cfg.ttsVoice, OnlineVoiceConfig.DEFAULT_TTS_VOICE) { v ->
+                OnlineVoiceStore.update(context) { it.copy(ttsVoice = v) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudField(
+    label: String,
+    value: String,
+    placeholder: String,
+    secret: Boolean = false,
+    onChange: (String) -> Unit,
+) {
+    var field by remember(label) { mutableStateOf(TextFieldValue(value)) }
+    LaunchedEffect(value) {
+        if (field.text != value) field = TextFieldValue(value)
+    }
+    Setting(label) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(LauncherStyle.shape(8.dp))
+                .background(Palette.background)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        ) {
+            if (field.text.isEmpty() && placeholder.isNotEmpty()) {
+                BasicText(placeholder, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = field,
+                onValueChange = {
+                    field = it
+                    onChange(it.text)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small),
+                cursorBrush = SolidColor(Palette.accent),
+                singleLine = true,
+                visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            )
         }
     }
 }

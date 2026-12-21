@@ -250,4 +250,7 @@
     <string name="linux_storage_ro">stockage : lecture seule</string>
     <string name="linux_storage_rw">stockage : lecture/écriture</string>
     <string name="linux_storage_off">stockage : non</string>
+    <string name="terminal_sessions">sessions</string>
+    <string name="terminal_new_session">nouvelle session</string>
+    <string name="terminal_close_session">fermer la session</string>
 </resources>

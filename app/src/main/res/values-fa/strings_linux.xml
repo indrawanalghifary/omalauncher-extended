@@ -300,4 +300,7 @@
     <string name="linux_storage_ro">حافظه: فقط خواندنی</string>
     <string name="linux_storage_rw">حافظه: خواندن و نوشتن</string>
     <string name="linux_storage_off">حافظه: خاموش</string>
+    <string name="terminal_sessions">نشست‌ها</string>
+    <string name="terminal_new_session">نشست جدید</string>
+    <string name="terminal_close_session">بستن نشست</string>
 </resources>

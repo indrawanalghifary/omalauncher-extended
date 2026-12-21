@@ -241,4 +241,7 @@
     <string name="linux_storage_ro">penyimpanan: baca saja</string>
     <string name="linux_storage_rw">penyimpanan: baca/tulis</string>
     <string name="linux_storage_off">penyimpanan: mati</string>
+    <string name="terminal_sessions">sesi</string>
+    <string name="terminal_new_session">sesi baru</string>
+    <string name="terminal_close_session">tutup sesi</string>
 </resources>

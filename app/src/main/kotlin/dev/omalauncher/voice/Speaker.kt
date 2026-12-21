@@ -50,6 +50,14 @@ class Speaker(
             failed = { main.post { problem = CANT_READ } },
         )
 
+    private val cloudTts =
+        CloudTts(
+            context,
+            chunk = { main.post { if (speaking) words++ } },
+            done = { main.post(::finished) },
+            failed = { main.post { problem = CANT_READ } },
+        )
+
     private fun supertonicLanguage(locale: Locale = this.locale) = AppLanguage.short(locale.language).takeIf { SupertonicModel.used(context, it) }
 
     fun supertonic(language: String) = SupertonicModel.used(context, AppLanguage.short(language))
@@ -88,11 +96,20 @@ class Speaker(
         if (text.isBlank()) return
         followPick()
         speaking = true
-        supertonicLanguage()?.let {
+        val cfg = OnlineVoiceStore.get(context)
+        if (cfg.ttsMode == TtsMode.Cloud && cfg.cloudTtsReady) {
             problem = null
             queued++
-            supertonic.say(text, SupertonicModel.code(it), rate, SupertonicModel.sid(voice) ?: 0)
+            cloudTts.say(text, cfg, rate)
             return
+        }
+        if (cfg.ttsMode == TtsMode.Auto) {
+            supertonicLanguage()?.let {
+                problem = null
+                queued++
+                supertonic.say(text, SupertonicModel.code(it), rate, SupertonicModel.sid(voice) ?: 0)
+                return
+            }
         }
         if (!ready) {
             waiting += text
@@ -108,6 +125,7 @@ class Speaker(
         speaking = false
         tts?.stop()
         supertonic.stop()
+        cloudTts.stop()
     }
 
     private fun start() {
@@ -214,17 +232,33 @@ class Speaker(
             }.getOrNull()
         }
 
-    fun reads(locale: Locale) = supertonicLanguage(locale) != null || tts?.takeIf { ready }?.let { runCatching { it.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(true) } ?: true
+    fun reads(locale: Locale) = OnlineVoiceStore.get(context).let { it.ttsMode == TtsMode.Cloud && it.cloudTtsReady } || supertonicLanguage(locale) != null || tts?.takeIf { ready }?.let { runCatching { it.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(true) } ?: true
 
     private var applied: Triple<Locale, String?, Float>? = null
+    private var appliedMode: TtsMode? = null
 
     private fun apply() {
         val engine = tts ?: return
+        val mode = OnlineVoiceStore.get(context).ttsMode
         val want = Triple(locale, voice, rate)
-        if (want == applied) return
+        if (want == applied && mode == appliedMode) return
         applied = want
+        appliedMode = mode
         engine.setSpeechRate(rate)
-        val picked = voice?.let { name -> runCatching { engine.voices?.firstOrNull { it.name == name && it.locale.language == locale.language } }.getOrNull() }
+        val picked =
+            voice?.let { name -> runCatching { engine.voices?.firstOrNull { it.name == name && it.locale.language == locale.language } }.getOrNull() }
+                ?: if (mode == TtsMode.AndroidOnline) {
+                    runCatching {
+                        engine.voices?.firstOrNull {
+                            AppLanguage.short(it.locale.language) == AppLanguage.short(locale.language) &&
+                                !it.name.endsWith("-language") &&
+                                it.isNetworkConnectionRequired &&
+                                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features
+                        }
+                    }.getOrNull()
+                } else {
+                    null
+                }
         if (picked != null) {
             engine.voice = picked
         } else if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) {

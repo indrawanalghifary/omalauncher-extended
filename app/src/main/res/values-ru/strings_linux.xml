@@ -256,4 +256,7 @@
     <string name="linux_storage_ro">хранилище: только чтение</string>
     <string name="linux_storage_rw">хранилище: чтение/запись</string>
     <string name="linux_storage_off">хранилище: выкл</string>
+    <string name="terminal_sessions">сессии</string>
+    <string name="terminal_new_session">новая сессия</string>
+    <string name="terminal_close_session">закрыть сессию</string>
 </resources>

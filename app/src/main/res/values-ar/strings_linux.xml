@@ -320,4 +320,7 @@
     <string name="linux_storage_ro">التخزين: قراءة فقط</string>
     <string name="linux_storage_rw">التخزين: قراءة وكتابة</string>
     <string name="linux_storage_off">التخزين: إيقاف</string>
+    <string name="terminal_sessions">الجلسات</string>
+    <string name="terminal_new_session">جلسة جديدة</string>
+    <string name="terminal_close_session">إغلاق الجلسة</string>
 </resources>

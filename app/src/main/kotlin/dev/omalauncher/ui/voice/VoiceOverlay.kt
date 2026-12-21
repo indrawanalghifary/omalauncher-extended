@@ -1,0 +1,846 @@
+package dev.omalauncher.ui.voice
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.ContextThemeWrapper
+import android.view.Display
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.omalauncher.InstantActivity
+import dev.omalauncher.R
+import dev.omalauncher.Runtime
+import dev.omalauncher.VoiceActivity
+import dev.omalauncher.linux.JobState
+import dev.omalauncher.linux.LinuxState
+import dev.omalauncher.system.declares
+import dev.omalauncher.system.hasPermission
+import dev.omalauncher.ui.CodeBlock
+import dev.omalauncher.ui.Icons
+import dev.omalauncher.ui.LauncherStyle
+import dev.omalauncher.ui.LeftToRight
+import dev.omalauncher.ui.Mono
+import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.TextSize
+import dev.omalauncher.ui.card
+import dev.omalauncher.ui.home.MicIcon
+import dev.omalauncher.ui.home.VoiceIcon
+import dev.omalauncher.voice.Act
+import dev.omalauncher.voice.OnlineVoiceStore
+import dev.omalauncher.voice.Speech
+import dev.omalauncher.voice.SttMode
+import dev.omalauncher.voice.TtsMode
+import dev.omalauncher.voice.VoiceSession
+import dev.omalauncher.voice.VoiceSession.Phase
+import kotlinx.coroutines.delay
+
+object VoiceOverlay {
+    private var windowManager: WindowManager? = null
+    private var rootView: FrameLayout? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+    private var owner: OverlayOwner? = null
+    private var activeRuntime: Runtime? = null
+    private var screenWidth = 0
+    private var screenHeight = 0
+
+    var isShowing by mutableStateOf(false)
+        private set
+
+    fun canShow(context: Context): Boolean =
+        context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context)
+
+    fun toggle(
+        context: Context,
+        runtime: Runtime,
+        targetDisplayId: Int = Display.DEFAULT_DISPLAY,
+    ): Boolean {
+        if (isShowing) {
+            dismiss(context)
+            return true
+        }
+        return show(context, runtime, targetDisplayId)
+    }
+
+    @SuppressLint("InlinedApi")
+    fun show(
+        context: Context,
+        runtime: Runtime,
+        targetDisplayId: Int = Display.DEFAULT_DISPLAY,
+    ): Boolean {
+        if (isShowing) return true
+        val appCtx = context.applicationContext
+        if (!canShow(appCtx)) return false
+        val dm = appCtx.getSystemService(DisplayManager::class.java)
+        val display = dm?.getDisplay(targetDisplayId)
+        val baseCtx = if (display != null) appCtx.createDisplayContext(display) else appCtx
+        val winCtx =
+            if (Build.VERSION.SDK_INT >= 30) {
+                baseCtx.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            } else {
+                baseCtx
+            }
+        val wm = winCtx.getSystemService(WindowManager::class.java) ?: return false
+        val metrics = winCtx.resources.displayMetrics
+        screenWidth = metrics.widthPixels
+        screenHeight = metrics.heightPixels
+        val density = metrics.density
+        val newOwner = OverlayOwner()
+        val uiCtx = ContextThemeWrapper(winCtx, R.style.Theme_Omalauncher_Dialog).also(AppLanguage::applyTo)
+        val lp =
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (screenWidth - (92 * density).toInt()).coerceAtLeast(0)
+                y = (screenHeight * 0.28f).toInt().coerceAtLeast(0)
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+        val container =
+            FrameLayout(uiCtx).apply {
+                setViewTreeLifecycleOwner(newOwner)
+                setViewTreeSavedStateRegistryOwner(newOwner)
+            }
+        val composeView =
+            ComposeView(uiCtx).apply {
+                setViewTreeLifecycleOwner(newOwner)
+                setViewTreeSavedStateRegistryOwner(newOwner)
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setContent {
+                    LeftToRight {
+                        VoiceOverlayContent(
+                            runtime = runtime,
+                            onMoveBy = { dx, dy -> moveBy(dx, dy) },
+                            onSetFocusable = { focusable -> setFocusable(focusable) },
+                            onOpenFull = {
+                                dismiss(appCtx)
+                                InstantActivity.startInstantly(appCtx, Intent(appCtx, VoiceActivity::class.java))
+                            },
+                            onDismiss = { dismiss(appCtx) },
+                        )
+                    }
+                }
+            }
+        container.addView(composeView, FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+        val added = runCatching { wm.addView(container, lp) }.isSuccess
+        if (!added) {
+            runCatching { newOwner.destroy() }
+            return false
+        }
+        windowManager = wm
+        rootView = container
+        layoutParams = lp
+        owner = newOwner
+        activeRuntime = runtime
+        isShowing = true
+        runtime.start()
+        runtime.voice.opened()
+        startServiceIfAllowed(appCtx)
+        return true
+    }
+
+    fun dismiss(context: Context? = null) {
+        val view = rootView
+        val wm = windowManager
+        val curOwner = owner
+        val rt = activeRuntime
+        rootView = null
+        windowManager = null
+        layoutParams = null
+        owner = null
+        activeRuntime = null
+        isShowing = false
+        if (view != null && wm != null) runCatching { wm.removeViewImmediate(view) }
+        runCatching { curOwner?.destroy() }
+        rt?.voice?.closed()
+        context?.applicationContext?.let { appCtx ->
+            runCatching { appCtx.stopService(Intent(appCtx, VoiceOverlayService::class.java)) }
+        }
+    }
+
+    private fun moveBy(
+        dx: Float,
+        dy: Float,
+    ) {
+        val view = rootView ?: return
+        val wm = windowManager ?: return
+        val lp = layoutParams ?: return
+        val maxX = (screenWidth - view.width).coerceAtLeast(0)
+        val maxY = (screenHeight - view.height).coerceAtLeast(0)
+        lp.x = (lp.x + dx.toInt()).coerceIn(0, maxX)
+        lp.y = (lp.y + dy.toInt()).coerceIn(0, maxY)
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    private fun setFocusable(focusable: Boolean) {
+        val view = rootView ?: return
+        val wm = windowManager ?: return
+        val lp = layoutParams ?: return
+        val nextFlags =
+            if (focusable) {
+                BASE_FLAGS
+            } else {
+                BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            }
+        if (lp.flags == nextFlags) return
+        lp.flags = nextFlags
+        runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    @SuppressLint("InlinedApi")
+    private fun startServiceIfAllowed(appCtx: Context) {
+        if (!appCtx.declares(Manifest.permission.FOREGROUND_SERVICE_MICROPHONE)) return
+        if (!appCtx.hasPermission(Manifest.permission.RECORD_AUDIO)) return
+        runCatching {
+            ContextCompat.startForegroundService(appCtx, Intent(appCtx, VoiceOverlayService::class.java))
+        }
+    }
+
+    private const val BASE_FLAGS =
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+    private class OverlayOwner :
+        LifecycleOwner,
+        SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val saved = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry get() = saved.savedStateRegistry
+
+        init {
+            saved.performRestore(null)
+            registry.currentState = Lifecycle.State.RESUMED
+        }
+
+        fun destroy() {
+            registry.currentState = Lifecycle.State.DESTROYED
+        }
+    }
+}
+
+class VoiceOverlayService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.voice_overlay_channel), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (intent?.action == ACTION_STOP) {
+            VoiceOverlay.dismiss(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val notif = buildNotification()
+        val started =
+            runCatching {
+                if (Build.VERSION.SDK_INT >= 30 && hasPermission(Manifest.permission.RECORD_AUDIO)) {
+                    startForeground(NOTIFICATION_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+                } else {
+                    startForeground(NOTIFICATION_ID, notif)
+                }
+            }.isSuccess
+        if (!started) stopSelf()
+        return START_NOT_STICKY
+    }
+
+    private fun buildNotification(): Notification {
+        val openIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, VoiceActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        val stopIntent =
+            PendingIntent.getService(
+                this,
+                1,
+                Intent(this, VoiceOverlayService::class.java).setAction(ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+        return Notification
+            .Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.voice)
+            .setContentTitle(getString(R.string.voice_overlay_channel))
+            .setContentText(getString(R.string.voice_overlay_running))
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, getString(R.string.voice_overlay_close), stopIntent).build())
+            .build()
+    }
+
+    companion object {
+        private const val CHANNEL_ID = "voice_overlay"
+        private const val NOTIFICATION_ID = 42
+        private const val ACTION_STOP = "dev.omalauncher.voice.STOP_OVERLAY"
+    }
+}
+
+@Composable
+private fun VoiceOverlayContent(
+    runtime: Runtime,
+    onMoveBy: (Float, Float) -> Unit,
+    onSetFocusable: (Boolean) -> Unit,
+    onOpenFull: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val session = runtime.voice
+    val speaker = runtime.speaker
+    val speech = remember { Speech(context.applicationContext) { speaker.locale } }
+    val linux by runtime.bootstrap.state.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+    var pickingAgent by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(TextFieldValue("")) }
+
+    DisposableEffect(Unit) {
+        speaker.warmUp()
+        session.wake()
+        onDispose { speech.cancel() }
+    }
+
+    LaunchedEffect(expanded, typing) {
+        onSetFocusable(expanded && typing)
+    }
+
+    LaunchedEffect(session.approvals.size) {
+        if (session.approvals.isNotEmpty() && !expanded) expanded = true
+    }
+
+    val yellow = Palette.named("yellow") ?: Palette.accent
+    val busy = session.busy
+    val now by produceState(System.currentTimeMillis(), busy) {
+        while (busy) {
+            value = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+    val elapsed = if (busy && session.since > 0) ((now - session.since) / 1000).let { "%d:%02d".format(it / 60, it % 60) } else ""
+    val onlineCfg = OnlineVoiceStore.get(context)
+
+    fun toggleTalk() {
+        if (speech.listening) {
+            speech.stop()
+            return
+        }
+        speaker.stop()
+        val after = session.sendAfter.takeIf { it > 0 }
+        speech.start(hold = true, quietStop = after, waitStop = 30_000L) { heard ->
+            if (heard.isNotBlank()) session.ask(heard)
+        }
+    }
+
+    fun sendDraft() {
+        val text = draft.text.trim()
+        if (text.isEmpty()) return
+        draft = TextFieldValue("")
+        session.ask(text)
+    }
+
+    val orbColor =
+        when {
+            session.approvals.isNotEmpty() -> yellow
+            speech.listening -> Palette.accent
+            speaker.speaking -> Palette.accent
+            busy -> Palette.green
+            else -> Palette.muted
+        }
+
+    if (!expanded) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(Palette.surface.copy(alpha = 0.94f))
+                .border(1.5.dp, orbColor.copy(alpha = 0.85f), CircleShape)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onMoveBy(dragAmount.x, dragAmount.y)
+                    }
+                }.padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(orbColor.copy(alpha = if (speech.listening) 0.25f else 0.1f))
+                    .clickable {
+                        if (session.approvals.isNotEmpty()) {
+                            expanded = true
+                        } else if (session.agent != null && speech.available) {
+                            toggleTalk()
+                        } else {
+                            expanded = true
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                VoiceIcon(orbColor)
+            }
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable { expanded = true },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    Icons.Chevron,
+                    stringResource(R.string.voice_overlay_expand),
+                    Modifier.size(16.dp).rotate(180f),
+                    colorFilter = ColorFilter.tint(Palette.muted),
+                )
+            }
+        }
+        return
+    }
+
+    val options = if (linux == LinuxState.Installed) session.linked else session.voiceAgents
+    val installed = session.voiceAgents
+    val installing = session.installing
+    val agentName = (installing ?: session.agent)?.name ?: stringResource(R.string.activity_voice)
+    val status =
+        when {
+            speech.listening && speech.preparing -> stringResource(R.string.voice_listening_preparing)
+            speech.listening -> stringResource(if (busy) R.string.voice_listening_working else R.string.voice_listening)
+            session.phase == Phase.Starting -> stringResource(R.string.voice_starting)
+            session.approvals.isNotEmpty() -> stringResource(if (session.approvals.first().choices != null) R.string.voice_needs_answer else R.string.voice_needs_ok, elapsed)
+            busy -> stringResource(R.string.voice_working, elapsed)
+            speaker.speaking -> stringResource(R.string.voice_tap_over)
+            else -> stringResource(R.string.voice_tap)
+        }
+    val modeLabel =
+        when (onlineCfg.sttMode) {
+            SttMode.Auto -> stringResource(R.string.voice_mode_auto)
+            SttMode.AndroidOnline -> stringResource(R.string.voice_online)
+            SttMode.Cloud -> stringResource(R.string.voice_mode_cloud)
+        }
+    val listState = rememberLazyListState()
+    val entries =
+        buildList {
+            addAll(session.transcript.takeLast(12))
+            if (session.reply.isNotBlank()) add(VoiceSession.Entry("agent", session.reply))
+            if (speech.listening && speech.text.isNotBlank()) add(VoiceSession.Entry("hearing", speech.text))
+        }
+    LaunchedEffect(entries.size, session.reply.length, speech.text.length) {
+        if (entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex)
+    }
+
+    Column(
+        Modifier
+            .width(316.dp)
+            .heightIn(max = 460.dp)
+            .card(16.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onMoveBy(dragAmount.x, dragAmount.y)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            val pickable = options.size > 1 && !busy && !speech.listening
+            BasicText(
+                if (options.size > 1) "$agentName ▾" else agentName,
+                Modifier
+                    .weight(1f)
+                    .clip(LauncherStyle.shape(6.dp))
+                    .clickable(enabled = pickable) { pickingAgent = !pickingAgent }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                style = Mono.copy(color = Palette.accent, fontSize = TextSize.Item),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                modeLabel,
+                Modifier
+                    .clip(LauncherStyle.shape(6.dp))
+                    .background(Palette.background)
+                    .clickable {
+                        val next =
+                            when (onlineCfg.sttMode) {
+                                SttMode.Auto -> SttMode.AndroidOnline
+                                SttMode.AndroidOnline -> SttMode.Cloud
+                                SttMode.Cloud -> SttMode.Auto
+                            }
+                        OnlineVoiceStore.update(context) {
+                            it.copy(
+                                sttMode = next,
+                                ttsMode =
+                                    when (next) {
+                                        SttMode.Auto -> TtsMode.Auto
+                                        SttMode.AndroidOnline -> TtsMode.AndroidOnline
+                                        SttMode.Cloud -> TtsMode.Cloud
+                                    },
+                            )
+                        }
+                    }.padding(horizontal = 6.dp, vertical = 3.dp),
+                style = Mono.copy(color = if (onlineCfg.sttMode == SttMode.Auto) Palette.muted else Palette.accent, fontSize = TextSize.Small),
+                maxLines = 1,
+            )
+            OverlayIconButton(Icons.More, stringResource(R.string.voice_overlay_fullscreen), onClick = onOpenFull)
+            OverlayIconButton(Icons.Chevron, stringResource(R.string.voice_overlay_minimize)) {
+                typing = false
+                pickingAgent = false
+                expanded = false
+            }
+            OverlayIconButton(Icons.Close, stringResource(R.string.voice_overlay_close), onClick = onDismiss)
+        }
+
+        AnimatedVisibility(pickingAgent) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 170.dp)
+                    .clip(LauncherStyle.shape(8.dp))
+                    .background(Palette.background)
+                    .verticalScroll(rememberScrollState())
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                for (candidate in options) {
+                    val isInstalled = candidate in installed
+                    val isCurrent = candidate.bin == (installing ?: session.agent)?.bin
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(LauncherStyle.shape(6.dp))
+                            .background(if (isCurrent) Palette.surface else Color.Transparent)
+                            .clickable {
+                                pickingAgent = false
+                                speaker.stop()
+                                if (isInstalled) {
+                                    session.switchTo(candidate)
+                                } else {
+                                    speech.cancel()
+                                    session.install(candidate)
+                                }
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BasicText(
+                            candidate.name,
+                            Modifier.weight(1f),
+                            style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!isInstalled) {
+                            val sub =
+                                if (runtime.agents.states[candidate.bin] is JobState.Working) {
+                                    stringResource(R.string.linux_job_installing)
+                                } else {
+                                    stringResource(R.string.agents_install)
+                                }
+                            BasicText(sub, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                        }
+                    }
+                }
+            }
+        }
+
+        BasicText(status, style = Mono.copy(color = orbColor, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+        val trouble = session.notice ?: speech.error ?: speaker.problem
+        if (trouble != null) {
+            BasicText(
+                trouble,
+                Modifier.fillMaxWidth().clip(LauncherStyle.shape(6.dp)).background(Palette.background).padding(6.dp),
+                style = Mono.copy(color = Palette.red, fontSize = TextSize.Small),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        val approval = session.approvals.firstOrNull()
+        if (approval != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(LauncherStyle.shape(10.dp))
+                    .background(Palette.background)
+                    .border(1.dp, yellow.copy(alpha = 0.6f), LauncherStyle.shape(10.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                val choices = approval.choices
+                if (choices != null) {
+                    BasicText(stringResource(R.string.voice_asks, agentName), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                    BasicText(approval.label, style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    for (choice in choices) {
+                        Row {
+                            OverlayAnswer(choice, Palette.accent) { session.ask(choice) }
+                        }
+                    }
+                    Row {
+                        OverlayAnswer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(approval.id, null) }
+                    }
+                } else {
+                    val showDetail = approval.detail.isNotEmpty() && approval.detail != approval.label
+                    val what =
+                        if (showDetail && approval.act.verb == Act.Verb.Run && approval.act.what.isNotEmpty() && approval.detail.startsWith(approval.act.what)) {
+                            stringResource(R.string.voice_do_command)
+                        } else {
+                            approval.said
+                        }
+                    BasicText(stringResource(R.string.voice_wants, agentName, what), style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small))
+                    if (showDetail) {
+                        Box(Modifier.heightIn(max = 80.dp).verticalScroll(rememberScrollState())) {
+                            CodeBlock(approval.detail)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OverlayAnswer(stringResource(R.string.voice_allow), Palette.green, filled = true) { session.answer(approval.id, true) }
+                        OverlayAnswer(stringResource(R.string.voice_always), Palette.accent) { session.answer(approval.id, true, always = true) }
+                        OverlayAnswer(stringResource(R.string.voice_deny), Palette.red) { session.answer(approval.id, false) }
+                    }
+                }
+            }
+        }
+
+        if (entries.isNotEmpty()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items(entries) { e ->
+                    val bg =
+                        when (e.who) {
+                            "you", "hearing" -> Palette.background
+                            else -> Color.Transparent
+                        }
+                    val color =
+                        when (e.who) {
+                            "hearing" -> Palette.accent
+                            "note" -> Palette.muted
+                            else -> Palette.foreground
+                        }
+                    val text = if (e.who == "you-image" || e.who == "image") e.text.substringAfterLast('|').substringAfterLast('/') else e.text
+                    BasicText(
+                        text,
+                        Modifier.fillMaxWidth().clip(LauncherStyle.shape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 4.dp),
+                        style = Mono.copy(color = color, fontSize = TextSize.Small),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        if (typing) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(LauncherStyle.shape(8.dp))
+                        .background(Palette.background)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    if (draft.text.isEmpty()) {
+                        BasicText(stringResource(R.string.voice_message, agentName), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                    }
+                    BasicTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small),
+                        cursorBrush = SolidColor(Palette.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendDraft() }),
+                        singleLine = true,
+                    )
+                }
+                BasicText(
+                    stringResource(R.string.voice_send),
+                    Modifier
+                        .clip(LauncherStyle.shape(8.dp))
+                        .background(Palette.accent)
+                        .clickable { sendDraft() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    style = Mono.copy(color = Palette.background, fontSize = TextSize.Small),
+                )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (speech.listening) Palette.accent else Palette.background)
+                    .border(1.dp, if (speech.listening) Palette.accent else orbColor.copy(alpha = 0.6f), CircleShape)
+                    .clickable(enabled = session.agent != null && installing == null) { toggleTalk() },
+                contentAlignment = Alignment.Center,
+            ) {
+                MicIcon(if (speech.listening) Palette.background else Palette.foreground, Modifier.size(20.dp))
+            }
+            if (busy) {
+                BasicText(
+                    stringResource(R.string.voice_stop),
+                    Modifier
+                        .clip(LauncherStyle.shape(8.dp))
+                        .border(1.dp, Palette.red.copy(alpha = 0.7f), LauncherStyle.shape(8.dp))
+                        .clickable { session.stop() }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    style = Mono.copy(color = Palette.red, fontSize = TextSize.Small),
+                )
+            }
+            BasicText(
+                stringResource(R.string.voice_type),
+                Modifier
+                    .clip(LauncherStyle.shape(8.dp))
+                    .background(if (typing) Palette.accent.copy(alpha = 0.2f) else Palette.background)
+                    .clickable { typing = !typing }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                style = Mono.copy(color = if (typing) Palette.accent else Palette.muted, fontSize = TextSize.Small),
+            )
+            Spacer(Modifier.weight(1f))
+            BasicText(
+                (if (session.approveAll) "● " else "○ ") + stringResource(R.string.voice_allow_all),
+                Modifier
+                    .clip(LauncherStyle.shape(8.dp))
+                    .clickable { session.approveEverything(!session.approveAll) }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                style = Mono.copy(color = if (session.approveAll) yellow else Palette.muted, fontSize = TextSize.Small),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun OverlayIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) = Box(
+    Modifier
+        .size(28.dp)
+        .clip(CircleShape)
+        .clickable(onClick = onClick),
+    contentAlignment = Alignment.Center,
+) {
+    Image(icon, label, Modifier.size(16.dp), colorFilter = ColorFilter.tint(Palette.muted))
+}
+
+@Composable
+private fun RowScope.OverlayAnswer(
+    label: String,
+    color: Color,
+    filled: Boolean = false,
+    onClick: () -> Unit,
+) = Box(
+    Modifier
+        .weight(1f)
+        .clip(LauncherStyle.shape(6.dp))
+        .then(if (filled) Modifier.background(color) else Modifier.border(1.dp, color.copy(alpha = 0.6f), LauncherStyle.shape(6.dp)))
+        .clickable(onClick = onClick)
+        .padding(vertical = 6.dp),
+    contentAlignment = Alignment.Center,
+) {
+    BasicText(label, style = Mono.copy(color = if (filled) Palette.background else color, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
+}

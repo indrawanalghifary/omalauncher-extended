@@ -978,6 +978,9 @@ class Runtime(
         startFeatureWindow(Intent(context, VoiceActivity::class.java), displayId)
     }
 
+    fun toggleVoiceOverlay(displayId: Int = Display.DEFAULT_DISPLAY): Boolean =
+        dev.omalauncher.ui.voice.VoiceOverlay.toggle(context, this, displayId)
+
     fun editByVoice(spec: WidgetSpec) {
         InstantActivity.startInstantly(context, VoiceActivity.edit(context, spec.file.name))
     }

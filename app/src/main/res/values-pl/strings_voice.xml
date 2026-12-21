@@ -165,4 +165,20 @@
     <string name="voice_attach_failed">nie udało się załączyć tego zdjęcia</string>
     <!-- Takes a picture or pasted text off the message before it's sent. -->
     <string name="voice_detach">usuń</string>
+    <string name="voice_stt_mode">tryb wprowadzania mowy</string>
+    <string name="voice_tts_mode">tryb wyjścia mowy</string>
+    <string name="voice_mode_auto">auto</string>
+    <string name="voice_mode_cloud">API w chmurze</string>
+    <string name="voice_cloud_url">bazowy URL API</string>
+    <string name="voice_cloud_key">klucz API</string>
+    <string name="voice_cloud_stt_model">model STT</string>
+    <string name="voice_cloud_tts_model">model TTS</string>
+    <string name="voice_cloud_tts_voice">głos TTS</string>
+    <string name="voice_overlay">pływający głos</string>
+    <string name="voice_overlay_expand">rozwiń</string>
+    <string name="voice_overlay_minimize">zminimalizuj</string>
+    <string name="voice_overlay_fullscreen">otwórz pełny</string>
+    <string name="voice_overlay_close">zamknij</string>
+    <string name="voice_overlay_channel">Pływający głos</string>
+    <string name="voice_overlay_running">Pływający głos aktywny</string>
 </resources>

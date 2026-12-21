@@ -246,4 +246,7 @@
     <string name="linux_storage_ro">speicher: nur lesen</string>
     <string name="linux_storage_rw">speicher: lesen/schreiben</string>
     <string name="linux_storage_off">speicher: aus</string>
+    <string name="terminal_sessions">sitzungen</string>
+    <string name="terminal_new_session">neue sitzung</string>
+    <string name="terminal_close_session">sitzung schließen</string>
 </resources>

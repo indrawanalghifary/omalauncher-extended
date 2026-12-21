@@ -121,4 +121,20 @@
     <string name="voice_attach_paste">einfügen</string>
     <string name="voice_attach_failed">das bild ließ sich nicht anhängen</string>
     <string name="voice_detach">entfernen</string>
+    <string name="voice_stt_mode">spracheingabemodus</string>
+    <string name="voice_tts_mode">sprachausgabemodus</string>
+    <string name="voice_mode_auto">automatisch</string>
+    <string name="voice_mode_cloud">Cloud-API</string>
+    <string name="voice_cloud_url">API-Basis-URL</string>
+    <string name="voice_cloud_key">API-Schlüssel</string>
+    <string name="voice_cloud_stt_model">STT-Modell</string>
+    <string name="voice_cloud_tts_model">TTS-Modell</string>
+    <string name="voice_cloud_tts_voice">TTS-Stimme</string>
+    <string name="voice_overlay">schwebende sprache</string>
+    <string name="voice_overlay_expand">erweitern</string>
+    <string name="voice_overlay_minimize">minimieren</string>
+    <string name="voice_overlay_fullscreen">voll öffnen</string>
+    <string name="voice_overlay_close">schließen</string>
+    <string name="voice_overlay_channel">Schwebende Sprache</string>
+    <string name="voice_overlay_running">Schwebende Sprache aktiv</string>
 </resources>

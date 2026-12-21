@@ -251,4 +251,7 @@
     <string name="linux_storage_ro">almacenamiento: solo lectura</string>
     <string name="linux_storage_rw">almacenamiento: lectura/escritura</string>
     <string name="linux_storage_off">almacenamiento: no</string>
+    <string name="terminal_sessions">sesiones</string>
+    <string name="terminal_new_session">nueva sesión</string>
+    <string name="terminal_close_session">cerrar sesión</string>
 </resources>

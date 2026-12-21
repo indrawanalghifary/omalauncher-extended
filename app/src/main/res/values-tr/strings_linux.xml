@@ -245,4 +245,7 @@
     <string name="linux_storage_ro">depolama: salt okunur</string>
     <string name="linux_storage_rw">depolama: okuma/yazma</string>
     <string name="linux_storage_off">depolama: kapalı</string>
+    <string name="terminal_sessions">oturumlar</string>
+    <string name="terminal_new_session">yeni oturum</string>
+    <string name="terminal_close_session">oturumu kapat</string>
 </resources>

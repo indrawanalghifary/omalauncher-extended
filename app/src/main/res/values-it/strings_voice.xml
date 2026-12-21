@@ -122,4 +122,20 @@
     <string name="voice_attach_paste">incolla</string>
     <string name="voice_attach_failed">non è stato possibile allegare l\'immagine</string>
     <string name="voice_detach">rimuovi</string>
+    <string name="voice_stt_mode">modalità input vocale</string>
+    <string name="voice_tts_mode">modalità output vocale</string>
+    <string name="voice_mode_auto">auto</string>
+    <string name="voice_mode_cloud">API cloud</string>
+    <string name="voice_cloud_url">URL base API</string>
+    <string name="voice_cloud_key">chiave API</string>
+    <string name="voice_cloud_stt_model">modello STT</string>
+    <string name="voice_cloud_tts_model">modello TTS</string>
+    <string name="voice_cloud_tts_voice">voce TTS</string>
+    <string name="voice_overlay">voce flottante</string>
+    <string name="voice_overlay_expand">espandi</string>
+    <string name="voice_overlay_minimize">riduci</string>
+    <string name="voice_overlay_fullscreen">apri intero</string>
+    <string name="voice_overlay_close">chiudi</string>
+    <string name="voice_overlay_channel">Voce flottante</string>
+    <string name="voice_overlay_running">Voce flottante attiva</string>
 </resources>

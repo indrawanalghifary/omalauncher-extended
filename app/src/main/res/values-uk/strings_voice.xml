@@ -123,4 +123,20 @@
     <string name="voice_attach_paste">вставити</string>
     <string name="voice_attach_failed">не вдалося прикріпити зображення</string>
     <string name="voice_detach">прибрати</string>
+    <string name="voice_stt_mode">режим голосового введення</string>
+    <string name="voice_tts_mode">режим голосового виведення</string>
+    <string name="voice_mode_auto">авто</string>
+    <string name="voice_mode_cloud">хмарний API</string>
+    <string name="voice_cloud_url">базовий URL API</string>
+    <string name="voice_cloud_key">ключ API</string>
+    <string name="voice_cloud_stt_model">модель STT</string>
+    <string name="voice_cloud_tts_model">модель TTS</string>
+    <string name="voice_cloud_tts_voice">голос TTS</string>
+    <string name="voice_overlay">плаваючий голос</string>
+    <string name="voice_overlay_expand">розгорнути</string>
+    <string name="voice_overlay_minimize">згорнути</string>
+    <string name="voice_overlay_fullscreen">відкрити повністю</string>
+    <string name="voice_overlay_close">закрити</string>
+    <string name="voice_overlay_channel">Плаваючий голос</string>
+    <string name="voice_overlay_running">Плаваючий голос активний</string>
 </resources>

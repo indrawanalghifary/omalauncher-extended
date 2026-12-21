@@ -19,12 +19,23 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +44,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,16 +59,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
 import dev.omalauncher.ui.ExtraKeys
 import dev.omalauncher.ui.HardwareShortcutGuard
+import dev.omalauncher.ui.Icons
 import dev.omalauncher.ui.ImagePicker
 import dev.omalauncher.ui.KeyboardSink
 import dev.omalauncher.linux.DesktopManager
@@ -63,6 +85,7 @@ import dev.omalauncher.ui.LeftToRight
 import dev.omalauncher.ui.WidgetAsks
 import dev.omalauncher.ui.Mono
 import dev.omalauncher.ui.Palette
+import dev.omalauncher.ui.TextSize
 import dev.omalauncher.ui.dispatchWindowScroll
 import dev.omalauncher.ui.linuxWindowInput
 import dev.omalauncher.ui.terminal.AsciiArt
@@ -80,7 +103,7 @@ class LinuxWindowActivity : InstantActivity() {
     private val imagePicker = ImagePicker(this) { runtime }
     private val asks = WidgetAsks(this)
 
-    private var terminal: TerminalWindows.Window? = null
+    private var terminal by mutableStateOf<TerminalWindows.Window?>(null)
     private var terminalView: NativeTerminalView? = null
     private var windowSurfaceView: View? = null
     private var keyboardSink: KeyboardSink? = null
@@ -98,7 +121,6 @@ class LinuxWindowActivity : InstantActivity() {
     private val preImeHandler: (KeyEvent) -> Boolean = shortcuts::handle
 
     private var facesLoaded = false
-    private val closeWhenEnded = { closeInstantly() }
 
     override fun create(savedInstanceState: Bundle?) {
         if (intent.data?.host == TerminalWindows.HOST) return createTerminal()
@@ -132,22 +154,23 @@ class LinuxWindowActivity : InstantActivity() {
     }
 
     private fun createTerminal() {
-        val terminal = runtime.terminalWindows[intent.data?.lastPathSegment]
-        if (terminal == null) {
+        val initial = runtime.terminalWindows[intent.data?.lastPathSegment]
+        if (initial == null) {
             finishAndRemoveTask()
             return
         }
-        this.terminal = terminal
-        terminal.onEnd = closeWhenEnded
+        this.terminal = initial
+        attachEndHandler(initial)
         val font = runtime.terminalFont
         setInstantContent {
-            LeftToRight { TerminalWindow(terminal) }
+            val current = terminal ?: return@setInstantContent
+            LeftToRight { TerminalWindow(current) }
             BackHandler { backInstantly() }
             val theme = runtime.themes.current
             val terminalText = LauncherStyle.style[Style.TERMINAL_TEXT]
             val desktopScale = LauncherStyle.style[Style.DESKTOP_SCALE]
             LaunchedEffect(theme) { terminalView?.colors = TerminalColors.from(theme?.colors.orEmpty()) }
-            LaunchedEffect(font.size, terminalText, desktopScale) {
+            LaunchedEffect(font.size, terminalText, desktopScale, current.id) {
                 terminalView?.let {
                     val (emPx, padPx) = resolveTerminalSizing()
                     it.emPx = emPx
@@ -162,8 +185,46 @@ class LinuxWindowActivity : InstantActivity() {
                     startTerminal(it)
                 }
             }
-            val appIcon = runtime.iconNamed(terminal.agent?.name ?: terminal.name)
-            LaunchedEffect(appIcon, Palette.accent) { describeTask(terminal.name, appIcon?.asAndroidBitmap()) }
+            val appIcon = runtime.iconNamed(current.agent?.name ?: current.name)
+            LaunchedEffect(current.id, appIcon, Palette.accent) { describeTask(current.name, appIcon?.asAndroidBitmap()) }
+        }
+    }
+
+    private fun attachEndHandler(w: TerminalWindows.Window) {
+        w.onEnd = {
+            if (terminal === w) {
+                val next = runtime.terminalWindows.windows.lastOrNull { it !== w }
+                if (next != null) switchTerminal(next) else closeInstantly()
+            }
+        }
+    }
+
+    private fun switchTerminal(next: TerminalWindows.Window) {
+        if (terminal === next) return
+        terminal = next
+        attachEndHandler(next)
+        val v = terminalView ?: return
+        v.session = next.session
+        val (emPx, padPx) = resolveTerminalSizing()
+        v.emPx = emPx
+        v.padPx = padPx
+        if (next.session == null && facesLoaded && v.columns > 0) startTerminal(v)
+        takeKeyboard()
+    }
+
+    private fun addNewTerminalSession() {
+        val userMode = runtime.style.style.effectiveUserMode() != "off" && runtime.proot.ksuActive
+        val w = runtime.terminalWindows.add(null, getString(R.string.activity_terminal), null, runtime.terminalFont.sizeOf(null), userMode)
+        switchTerminal(w)
+    }
+
+    private fun closeTerminalSession(w: TerminalWindows.Window) {
+        val wasActive = terminal === w
+        val next = if (wasActive) runtime.terminalWindows.windows.lastOrNull { it !== w } else null
+        w.onEnd = null
+        runtime.terminalWindows.close(w)
+        if (wasActive) {
+            if (next != null) switchTerminal(next) else closeInstantly()
         }
     }
 
@@ -171,6 +232,7 @@ class LinuxWindowActivity : InstantActivity() {
     @Composable
     private fun TerminalWindow(terminal: TerminalWindows.Window) {
         var sink by remember { mutableStateOf<KeyboardSink?>(null) }
+        var drawerOpen by remember { mutableStateOf(false) }
         val splash =
             remember {
                 if (terminal.command == null || terminal.session != null) return@remember null
@@ -180,6 +242,8 @@ class LinuxWindowActivity : InstantActivity() {
         var landing by remember { mutableStateOf<ScreenText?>(null) }
         val density = LocalDensity.current
         val keyboard = (WindowInsets.imeAnimationTarget.getBottom(density) - WindowInsets.navigationBars.getBottom(density)).coerceAtLeast(0)
+        val sessions = runtime.terminalWindows.windows
+        BackHandler(enabled = drawerOpen) { drawerOpen = false }
         Box(Modifier.fillMaxSize().background(Palette.background).systemBarsPadding()) {
             AndroidView(
                 factory = {
@@ -211,9 +275,173 @@ class LinuxWindowActivity : InstantActivity() {
                         modifier = Modifier.fillMaxSize(),
                     )
                     if (splash != null) LaunchSplash(terminal.name, landing, splash, Modifier.background(Palette.background))
+                    Box(
+                        Modifier
+                            .align(Alignment.CenterStart)
+                            .width(20.dp)
+                            .height(180.dp)
+                            .systemGestureExclusion()
+                            .pointerInput(Unit) {
+                                detectHorizontalDragGestures { _, dragAmount ->
+                                    if (dragAmount > 12f) drawerOpen = true
+                                }
+                            },
+                    )
+                    SessionsButton(sessions.size, Modifier.align(Alignment.BottomStart)) { drawerOpen = true }
                     if (LauncherStyle.style[Style.KEYBOARD_BUTTON]) KeyboardButton(Modifier.align(Alignment.BottomEnd)) { sink?.toggle() }
                 }
                 if (keyboard > 0) ExtraKeys(runtime, Modifier.background(Palette.background))
+            }
+            AnimatedVisibility(drawerOpen, enter = fadeIn(), exit = fadeOut()) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f))
+                        .clickable { drawerOpen = false },
+                )
+            }
+            AnimatedVisibility(
+                drawerOpen,
+                modifier = Modifier.align(Alignment.CenterStart),
+                enter = slideInHorizontally { -it },
+                exit = slideOutHorizontally { -it },
+            ) {
+                TerminalSessionsDrawer(
+                    sessions = sessions,
+                    activeId = terminal.id,
+                    onSelect = {
+                        switchTerminal(it)
+                        drawerOpen = false
+                    },
+                    onAdd = {
+                        addNewTerminalSession()
+                        drawerOpen = false
+                    },
+                    onClose = { closeTerminalSession(it) },
+                    onSwipeClose = { drawerOpen = false },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun SessionsButton(
+        count: Int,
+        modifier: Modifier,
+        onClick: () -> Unit,
+    ) {
+        Box(
+            modifier
+                .padding(12.dp)
+                .clip(CircleShape)
+                .background(Palette.surface.copy(alpha = 0.85f))
+                .border(1.dp, Palette.border, CircleShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            BasicText(
+                "≡ $count",
+                style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+            )
+        }
+    }
+
+    @Composable
+    private fun TerminalSessionsDrawer(
+        sessions: List<TerminalWindows.Window>,
+        activeId: String,
+        onSelect: (TerminalWindows.Window) -> Unit,
+        onAdd: () -> Unit,
+        onClose: (TerminalWindows.Window) -> Unit,
+        onSwipeClose: () -> Unit,
+    ) {
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .width(260.dp)
+                .background(Palette.background)
+                .border(1.dp, Palette.border)
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { _, dragAmount ->
+                        if (dragAmount < -12f) onSwipeClose()
+                    }
+                }.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BasicText(
+                    stringResource(R.string.terminal_sessions),
+                    style = Mono.copy(color = Palette.accent, fontSize = TextSize.Title),
+                )
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Palette.surface)
+                        .clickable(onClick = onAdd),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        Icons.Plus,
+                        stringResource(R.string.terminal_new_session),
+                        Modifier.size(18.dp),
+                        colorFilter = ColorFilter.tint(Palette.accent),
+                    )
+                }
+            }
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(sessions, key = { _, w -> w.id }) { index, w ->
+                    val active = w.id == activeId
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(LauncherStyle.shape(8.dp))
+                            .background(if (active) Palette.surface else Color.Transparent)
+                            .clickable { onSelect(w) }
+                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            BasicText(
+                                "${index + 1} · ${w.name}",
+                                style = Mono.copy(color = if (active) Palette.accent else Palette.foreground, fontSize = TextSize.Item),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            w.command?.let { cmd ->
+                                BasicText(
+                                    cmd,
+                                    style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Box(
+                            Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .clickable { onClose(w) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                Icons.Close,
+                                stringResource(R.string.terminal_close_session),
+                                Modifier.size(16.dp),
+                                colorFilter = ColorFilter.tint(Palette.muted),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -292,7 +520,7 @@ class LinuxWindowActivity : InstantActivity() {
         keyboardSink = null
         terminal?.let { t ->
             if (runtime.keyboard.target === terminalView) runtime.keyboard.target = null
-            if (t.onEnd === closeWhenEnded) t.onEnd = null
+            t.onEnd = null
             if (isFinishing) runtime.terminalWindows.close(t)
         }
         val w = window ?: return

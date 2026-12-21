@@ -250,4 +250,7 @@
     <string name="linux_storage_ro">archiviazione: sola lettura</string>
     <string name="linux_storage_rw">archiviazione: lettura/scrittura</string>
     <string name="linux_storage_off">archiviazione: off</string>
+    <string name="terminal_sessions">sessioni</string>
+    <string name="terminal_new_session">nuova sessione</string>
+    <string name="terminal_close_session">chiudi sessione</string>
 </resources>

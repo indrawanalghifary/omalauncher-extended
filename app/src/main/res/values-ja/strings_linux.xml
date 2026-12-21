@@ -240,4 +240,7 @@
     <string name="linux_storage_ro">ストレージ: 読み取り専用</string>
     <string name="linux_storage_rw">ストレージ: 読み書き</string>
     <string name="linux_storage_off">ストレージ: オフ</string>
+    <string name="terminal_sessions">セッション</string>
+    <string name="terminal_new_session">新しいセッション</string>
+    <string name="terminal_close_session">セッションを閉じる</string>
 </resources>

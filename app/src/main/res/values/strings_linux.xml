@@ -376,4 +376,7 @@
     <string name="linux_storage_ro">storage: ro</string>
     <string name="linux_storage_rw">storage: rw</string>
     <string name="linux_storage_off">storage: off</string>
+    <string name="terminal_sessions">sessions</string>
+    <string name="terminal_new_session">new session</string>
+    <string name="terminal_close_session">close session</string>
 </resources>

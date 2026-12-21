@@ -120,4 +120,20 @@
     <string name="voice_attach_paste">粘贴</string>
     <string name="voice_attach_failed">无法附加这张图片</string>
     <string name="voice_detach">移除</string>
+    <string name="voice_stt_mode">语音输入模式</string>
+    <string name="voice_tts_mode">语音输出模式</string>
+    <string name="voice_mode_auto">自动</string>
+    <string name="voice_mode_cloud">云端 API</string>
+    <string name="voice_cloud_url">API 基础地址</string>
+    <string name="voice_cloud_key">API 密钥</string>
+    <string name="voice_cloud_stt_model">STT 模型</string>
+    <string name="voice_cloud_tts_model">TTS 模型</string>
+    <string name="voice_cloud_tts_voice">TTS 音色</string>
+    <string name="voice_overlay">悬浮语音</string>
+    <string name="voice_overlay_expand">展开</string>
+    <string name="voice_overlay_minimize">最小化</string>
+    <string name="voice_overlay_fullscreen">全屏打开</string>
+    <string name="voice_overlay_close">关闭</string>
+    <string name="voice_overlay_channel">悬浮语音</string>
+    <string name="voice_overlay_running">悬浮语音运行中</string>
 </resources>

@@ -295,4 +295,7 @@
     <string name="linux_storage_ro">저장소: 읽기 전용</string>
     <string name="linux_storage_rw">저장소: 읽기/쓰기</string>
     <string name="linux_storage_off">저장소: 사용 안 함</string>
+    <string name="terminal_sessions">세션</string>
+    <string name="terminal_new_session">새 세션</string>
+    <string name="terminal_close_session">세션 닫기</string>
 </resources>
