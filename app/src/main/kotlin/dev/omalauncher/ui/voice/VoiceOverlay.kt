@@ -519,8 +519,7 @@ private fun VoiceOverlayContent(
         Modifier
             .width(316.dp)
             .heightIn(max = 460.dp)
-            .card(16.dp)
-            .padding(10.dp),
+            .card(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
@@ -777,7 +776,7 @@ private fun VoiceOverlayContent(
                     .clickable(enabled = session.agent != null && installing == null) { toggleTalk() },
                 contentAlignment = Alignment.Center,
             ) {
-                MicIcon(if (speech.listening) Palette.background else Palette.foreground, Modifier.size(20.dp))
+                MicIcon(if (speech.listening) Palette.background else Palette.foreground)
             }
             if (busy) {
                 BasicText(
