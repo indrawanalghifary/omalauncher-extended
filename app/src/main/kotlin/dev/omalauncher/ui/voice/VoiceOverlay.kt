@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.util.Log
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Display
@@ -130,6 +131,7 @@ object VoiceOverlay {
     private var lastY: Int? = null
     private var preTypingY: Int? = null
     private var typingActive = false
+    private var reattaching = false
     private var onExitTyping: (() -> Unit)? = null
 
     var isShowing by mutableStateOf(false)
@@ -226,7 +228,7 @@ object VoiceOverlay {
             ComposeView(uiCtx).apply {
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
-                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 setContent {
                     LeftToRight {
                         VoiceOverlayContent(
@@ -319,6 +321,7 @@ object VoiceOverlay {
     }
 
     private fun setFocusable(focusable: Boolean) {
+        if (reattaching) return
         typingActive = focusable
         val view = rootView ?: return
         val wm = windowManager ?: return
@@ -335,26 +338,53 @@ object VoiceOverlay {
             } else {
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
-        var changed = lp.flags != nextFlags || lp.softInputMode != nextSoftInput
-        lp.flags = nextFlags
-        lp.softInputMode = nextSoftInput
+        val flagsChanged = lp.flags != nextFlags || lp.softInputMode != nextSoftInput
+        var nextY = lp.y
         if (focusable) {
             val threshold = (screenHeight * 0.42f).toInt()
             if (screenHeight > 0 && lp.y > threshold) {
                 if (preTypingY == null) preTypingY = lp.y
-                lp.y = (screenHeight * 0.16f).toInt().coerceAtLeast(0)
-                changed = true
+                nextY = (screenHeight * 0.16f).toInt().coerceAtLeast(0)
             }
         } else {
             val savedY = preTypingY
             if (savedY != null) {
                 preTypingY = null
-                lp.y = savedY.coerceIn(0, (screenHeight - view.height).coerceAtLeast(0))
-                changed = true
+                nextY = savedY.coerceIn(0, (screenHeight - view.height).coerceAtLeast(0))
             }
         }
-        if (changed) runCatching { wm.updateViewLayout(view, lp) }
+        val changed = flagsChanged || nextY != lp.y
+        if (!changed) return
+        val nextLp =
+            WindowManager.LayoutParams().apply {
+                copyFrom(lp)
+                flags = nextFlags
+                softInputMode = nextSoftInput
+                y = nextY
+            }
+        if (flagsChanged) {
+            reattaching = true
+            try {
+                runCatching { wm.removeViewImmediate(view) }
+                    .onFailure { Log.w(TAG, "removeViewImmediate failed", it) }
+                runCatching { wm.addView(view, nextLp) }
+                    .onSuccess {
+                        layoutParams = nextLp
+                        Log.i(TAG, "overlay reattached focusable=$focusable flags=0x${nextLp.flags.toString(16)} sim=0x${nextLp.softInputMode.toString(16)}")
+                    }.onFailure { err ->
+                        Log.e(TAG, "overlay addView failed for focusable=$focusable", err)
+                        runCatching { wm.addView(view, lp) }
+                    }
+            } finally {
+                reattaching = false
+            }
+        } else {
+            runCatching { wm.updateViewLayout(view, nextLp) }
+                .onSuccess { layoutParams = nextLp }
+                .onFailure { Log.e(TAG, "updateViewLayout failed", it) }
+        }
         if (!focusable) {
+            windowFocused = false
             view.clearFocus()
         }
     }
@@ -368,6 +398,7 @@ object VoiceOverlay {
         }
     }
 
+    private const val TAG = "VoiceOverlay"
     private const val BASE_FLAGS =
         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
     private const val PREFS = "voice_overlay"
