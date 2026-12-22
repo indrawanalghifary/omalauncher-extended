@@ -235,7 +235,7 @@ object VoiceOverlay {
                             runtime = runtime,
                             onMoveBy = { dx, dy -> moveBy(dx, dy) },
                             onDragEnd = { savePosition(appCtx) },
-                            onSetFocusable = { focusable -> setFocusable(focusable) },
+                            onSetFocusable = { focusable -> VoiceOverlay.setWindowFocusable(focusable) },
                             onRegisterExitTyping = { callback -> onExitTyping = callback },
                             onOpenFull = {
                                 dismiss(appCtx)
@@ -320,7 +320,7 @@ object VoiceOverlay {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_X, x).putInt(KEY_Y, y).apply()
     }
 
-    private fun setFocusable(focusable: Boolean) {
+    private fun setWindowFocusable(focusable: Boolean) {
         if (reattaching) return
         typingActive = focusable
         val view = rootView ?: return
