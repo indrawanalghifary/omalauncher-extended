@@ -85,6 +85,10 @@ abstract class AgentLink(
     open val foldsPrompts = false
 
     open val instructed = false
+
+    open var typingMode = false
+
+    open val needsVoicePrompt get() = false
 }
 
 const val VOICE_PROMPT =
@@ -375,9 +379,16 @@ class AcpLink(
         return listOf(LinkEvent.ResumeFailed)
     }
 
+    override val needsVoicePrompt get() = !primed
+
     override fun startTurn(text: String) {
-        val said = if (primed) text else "($VOICE_PROMPT)\n\n$text"
-        primed = true
+        val said =
+            if (primed || typingMode) {
+                text
+            } else {
+                primed = true
+                "($VOICE_PROMPT)\n\n$text"
+            }
         call("session/prompt", json("sessionId" to session, "prompt" to JSONArray().put(json("type" to "text", "text" to said)))) { result, error ->
             finished(LinkEvent.Done(error = error?.let(::reason), cancelled = result?.optString("stopReason") == "cancelled"))
         }

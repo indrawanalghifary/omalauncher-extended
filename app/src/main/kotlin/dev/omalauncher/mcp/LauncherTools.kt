@@ -1,6 +1,8 @@
 package dev.omalauncher.mcp
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.Proot
@@ -127,6 +129,15 @@ class LauncherTools(
                 "Launches an app by key or package name.",
                 schema("key" to prop("string", "App key from list_apps or package name"), required = listOf("key")),
             ) { launchApp(it.getString("key")) },
+            McpTool(
+                "open_uri",
+                "Opens an Android deep link or URI directly.",
+                schema(
+                    "uri" to prop("string", "URI or deep link to open"),
+                    "package" to prop("string", "Optional target Android package name"),
+                    required = listOf("uri"),
+                ),
+            ) { args -> openUri(args.getString("uri"), args.optString("package").ifBlank { null }) },
             McpTool(
                 "notify",
                 "Posts an Android notification from the launcher.",
@@ -311,6 +322,32 @@ class LauncherTools(
             }
         if (!ok) throw ToolError("app not found: $key")
         return JSONObject().put("launched", key)
+    }
+
+    private fun openUri(
+        rawUri: String,
+        pkg: String?,
+    ): JSONObject {
+        val clean = rawUri.trim()
+        if (clean.isEmpty()) throw ToolError("empty uri")
+        val uri = runCatching { Uri.parse(clean) }.getOrElse { throw ToolError("invalid uri: $clean") }
+        if (uri.scheme.isNullOrBlank()) throw ToolError("uri missing scheme: $clean")
+        val intent =
+            Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (!pkg.isNullOrBlank()) setPackage(pkg.trim())
+            }
+        val ok =
+            main {
+                runCatching {
+                    context.startActivity(intent)
+                    true
+                }.getOrDefault(false)
+            }
+        if (!ok) throw ToolError("no app handled uri: $clean")
+        return JSONObject().put("opened", clean).apply {
+            if (!pkg.isNullOrBlank()) put("package", pkg.trim())
+        }
     }
 
     private fun prop(

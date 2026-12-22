@@ -74,6 +74,8 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
+       omalauncher ui <open-uri|tap|swipe|text|key|shot|dump|overlay|policy> [...]
+                                  direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
 Words that start with - are kept for options; put -- before one meant as
@@ -124,6 +126,15 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       ;;
+    --width)
+      if [ "$cmd" = ui ] && [ $# -ge 2 ]; then
+        words+=("--width" "$2")
+        shift
+      else
+        echo "omalauncher: $cmd has no option $1 (put -- before a word that starts with -)" >&2
+        exit 2
+      fi
+      ;;
     -?*)
       echo "omalauncher: $cmd has no option $1 (put -- before a word that starts with -)" >&2
       exit 2
@@ -137,6 +148,7 @@ case $1 in
   location | battery | version | folders) [ $# -eq 1 ] || usage ;;
   root) [ $# -le 2 ] || usage ;;
   desktop) [ $# -le 3 ] || usage ;;
+  ui) [ $# -ge 2 ] || usage ;;
   install)
     grant=0
     apk=
@@ -205,6 +217,191 @@ case $1 in
   link) [ $# -ge 3 ] || usage ;;
   *) usage ;;
 esac
+if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != policy ]; then
+  if ! command -v android-su >/dev/null 2>&1; then
+    echo "omalauncher: ui requires KernelSU root (android-su)" >&2
+    exit 3
+  fi
+  ui_sub=$2
+  shift 2
+  ui_shell_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+  }
+  ui_window_info() {
+    local dump focus pkg secure=0
+    dump=$(android-su -c "dumpsys window windows 2>/dev/null || dumpsys window" | tr -d '\r')
+    focus=$(printf '%s\n' "$dump" | awk '/mCurrentFocus=/{print; exit}')
+    pkg=$(printf '%s\n' "$focus" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
+    if [ -n "$pkg" ]; then
+      if printf '%s\n' "$dump" | awk -v pkg="$pkg" '
+        /^[[:space:]]*Window #/ { cur=0 }
+        $0 ~ ("u0 " pkg "/") { cur=1 }
+        cur && /fl=.*SECURE/ { found=1 }
+        END { exit(found ? 0 : 1) }
+      '; then
+        secure=1
+      fi
+    fi
+    UI_FOCUS=$focus
+    UI_PKG=${pkg:-unknown}
+    UI_SECURE=$secure
+  }
+  case "$ui_sub" in
+    open-uri)
+      [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || usage
+      uri_q=$(ui_shell_quote "$1")
+      if [ $# -eq 2 ] && [ -n "$2" ]; then
+        pkg_q=$(ui_shell_quote "$2")
+        out=$(android-su -c "am start -a android.intent.action.VIEW -d $uri_q -p $pkg_q 2>&1")
+      else
+        out=$(android-su -c "am start -a android.intent.action.VIEW -d $uri_q 2>&1")
+      fi
+      rc=$?
+      if [ "$rc" -ne 0 ] || printf '%s\n' "$out" | grep -qiE '^Error:|Exception'; then
+        printf 'status=error rc=%d reason=%s\n' "$rc" "$(printf '%s' "$out" | tr '\r\n' ' ' | cut -c1-160)"
+        exit 1
+      fi
+      printf 'status=ok opened=%s\n' "$1"
+      exit 0
+      ;;
+    tap)
+      [ $# -eq 2 ] || usage
+      android-su -c "input tap $(ui_shell_quote "$1") $(ui_shell_quote "$2")"
+      rc=$?
+      [ "$rc" -eq 0 ] && printf 'status=ok tap=%s,%s\n' "$1" "$2"
+      exit $rc
+      ;;
+    swipe)
+      [ $# -ge 4 ] && [ $# -le 5 ] || usage
+      dur=${5:-}
+      if [ -n "$dur" ]; then
+        android-su -c "input swipe $(ui_shell_quote "$1") $(ui_shell_quote "$2") $(ui_shell_quote "$3") $(ui_shell_quote "$4") $(ui_shell_quote "$dur")"
+      else
+        android-su -c "input swipe $(ui_shell_quote "$1") $(ui_shell_quote "$2") $(ui_shell_quote "$3") $(ui_shell_quote "$4")"
+      fi
+      rc=$?
+      [ "$rc" -eq 0 ] && printf 'status=ok swipe=%s,%s->%s,%s\n' "$1" "$2" "$3" "$4"
+      exit $rc
+      ;;
+    text)
+      [ $# -ge 1 ] || usage
+      raw=$*
+      esc=$(printf '%s' "$raw" | sed 's/ /%s/g')
+      android-su -c "input text $(ui_shell_quote "$esc")"
+      rc=$?
+      [ "$rc" -eq 0 ] && printf 'status=ok\n'
+      exit $rc
+      ;;
+    key)
+      [ $# -eq 1 ] && [ -n "$1" ] || usage
+      k=$1
+      case "$k" in
+        ENTER | enter) k=KEYCODE_ENTER ;;
+        BACK | back) k=KEYCODE_BACK ;;
+        HOME | home) k=KEYCODE_HOME ;;
+        DEL | del | BACKSPACE | backspace) k=KEYCODE_DEL ;;
+        TAB | tab) k=KEYCODE_TAB ;;
+        SPACE | space) k=KEYCODE_SPACE ;;
+      esac
+      android-su -c "input keyevent $(ui_shell_quote "$k")"
+      rc=$?
+      [ "$rc" -eq 0 ] && printf 'status=ok key=%s\n' "$k"
+      exit $rc
+      ;;
+    shot)
+      ui_out=
+      ui_width=
+      while [ $# -gt 0 ]; do
+        if [ "$1" = "--width" ] && [ $# -ge 2 ]; then
+          ui_width=$2
+          shift 2
+        elif [ -z "$ui_out" ]; then
+          ui_out=$(absolute "$1")
+          shift
+        else
+          usage
+        fi
+      done
+      [ -n "$ui_out" ] || usage
+      mkdir -p "$(dirname "$ui_out")"
+      ui_window_info
+      if [ "$UI_SECURE" -eq 1 ]; then
+        pol=$(if [ -x "$0" ]; then "$0" ui policy 2>/dev/null; else bash "$0" ui policy 2>/dev/null; fi || true)
+        if ! printf '%s' "$pol" | grep -qE '"allowSecureCapture"[[:space:]]*:[[:space:]]*true'; then
+          printf 'status=secure_permission_required focus=%s fallback=ask_user\n' "$UI_PKG"
+          exit 3
+        fi
+      fi
+      rm -f "$ui_out"
+      android-su -c 'screencap -p' >"$ui_out"
+      rc=$?
+      bytes=0
+      [ -f "$ui_out" ] && bytes=$(wc -c <"$ui_out" | tr -d ' ')
+      if [ "$rc" -ne 0 ] || [ "$bytes" -eq 0 ]; then
+        if [ "$UI_SECURE" -eq 1 ]; then
+          printf 'status=secure_capture_failed focus=%s rc=%d bytes=%s fallback=ask_user\n' "$UI_PKG" "$rc" "$bytes"
+        else
+          printf 'status=capture_failed focus=%s rc=%d bytes=%s fallback=ask_user\n' "$UI_PKG" "$rc" "$bytes"
+        fi
+        exit 1
+      fi
+      if [ -n "$ui_width" ]; then
+        if command -v magick >/dev/null 2>&1; then
+          magick "$ui_out" -resize "${ui_width}x>" "$ui_out" 2>/dev/null || true
+        elif command -v convert >/dev/null 2>&1; then
+          convert "$ui_out" -resize "${ui_width}x>" "$ui_out" 2>/dev/null || true
+        fi
+        bytes=$(wc -c <"$ui_out" | tr -d ' ')
+      fi
+      printf 'status=ok focus=%s file=%s bytes=%s\n' "$UI_PKG" "$ui_out" "$bytes"
+      exit 0
+      ;;
+    dump)
+      [ $# -le 1 ] || usage
+      ui_out=$(absolute "${1:-/tmp/ui.xml}")
+      host_xml=/data/local/tmp/oma_ui_$$.xml
+      mkdir -p "$(dirname "$ui_out")"
+      rm -f "$ui_out"
+      ui_window_info
+      log=$(android-su -c "rm -f '$host_xml'; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
+      rc=$?
+      if ! android-su -c "[ -s '$host_xml' ]"; then
+        android-su -c "rm -f '$host_xml'" >/dev/null 2>&1 || true
+        reason=$(printf '%s' "$log" | tr '\r\n' ' ' | sed 's/  */ /g' | cut -c1-120)
+        fb=screencap
+        status=no_file
+        case "$reason" in
+          *"already registered"* | *"UiAutomation"*)
+            status=a11y_conflict
+            reason=service_busy
+            fb=use_mcp_or_screencap
+            ;;
+          *"idle state"*)
+            reason=not_idle
+            ;;
+          *"null root"*)
+            reason=null_root
+            ;;
+          "")
+            reason=empty_output
+            ;;
+        esac
+        printf 'status=%s rc=%d focus=%s reason=%s fallback=%s\n' "$status" "$rc" "$UI_PKG" "$reason" "$fb"
+        exit 0
+      fi
+      android-su -c "cat '$host_xml' && rm -f '$host_xml'" >"$ui_out"
+      if [ "$UI_PKG" != unknown ] && ! grep -q "package=\"$UI_PKG\"" "$ui_out"; then
+        seen=$(grep -o 'package="[^"]*"' "$ui_out" | sort -u | sed 's/package="//;s/"//' | paste -sd, -)
+        printf 'status=empty_app_tree focus=%s seen=%s fallback=screencap\n' "$UI_PKG" "${seen:-none}"
+        exit 0
+      fi
+      nodes=$(grep -o '<node ' "$ui_out" | wc -l | tr -d ' ')
+      printf 'status=ok focus=%s nodes=%s file=%s\n' "$UI_PKG" "$nodes" "$ui_out"
+      exit 0
+      ;;
+    *) usage ;;
+  esac
+fi
 sock=${OMALAUNCHER_PHONE_SOCK:-}
 if [ -z "$sock" ]; then
   if [ -n "${OMALAUNCHER_INBOX:-}" ]; then

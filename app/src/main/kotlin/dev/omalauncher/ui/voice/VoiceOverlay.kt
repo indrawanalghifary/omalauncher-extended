@@ -18,7 +18,9 @@ import android.provider.Settings
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -60,14 +62,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,12 +124,23 @@ object VoiceOverlay {
     private var activeRuntime: Runtime? = null
     private var screenWidth = 0
     private var screenHeight = 0
+    private var lastX: Int? = null
+    private var lastY: Int? = null
+    private var preTypingY: Int? = null
 
     var isShowing by mutableStateOf(false)
         private set
 
+    var isHidden by mutableStateOf(false)
+        private set
+
     fun canShow(context: Context): Boolean =
         context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context)
+
+    fun setHidden(hidden: Boolean) {
+        isHidden = hidden
+        rootView?.visibility = if (hidden) View.GONE else View.VISIBLE
+    }
 
     fun toggle(
         context: Context,
@@ -160,6 +179,11 @@ object VoiceOverlay {
         val density = metrics.density
         val newOwner = OverlayOwner()
         val uiCtx = ContextThemeWrapper(winCtx, R.style.Theme_Omalauncher_Dialog).also(AppLanguage::applyTo)
+        loadPosition(appCtx)
+        val defaultX = (screenWidth - (92 * density).toInt()).coerceAtLeast(0)
+        val defaultY = (screenHeight * 0.28f).toInt().coerceAtLeast(0)
+        val startX = (lastX ?: defaultX).coerceIn(0, (screenWidth - (64 * density).toInt()).coerceAtLeast(0))
+        val startY = (lastY ?: defaultY).coerceIn(0, (screenHeight - (64 * density).toInt()).coerceAtLeast(0))
         val lp =
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -169,17 +193,21 @@ object VoiceOverlay {
                 PixelFormat.TRANSLUCENT,
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (screenWidth - (92 * density).toInt()).coerceAtLeast(0)
-                y = (screenHeight * 0.28f).toInt().coerceAtLeast(0)
+                x = startX
+                y = startY
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
         val container =
             FrameLayout(uiCtx).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
             }
         val composeView =
             ComposeView(uiCtx).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -188,6 +216,7 @@ object VoiceOverlay {
                         VoiceOverlayContent(
                             runtime = runtime,
                             onMoveBy = { dx, dy -> moveBy(dx, dy) },
+                            onDragEnd = { savePosition(appCtx) },
                             onSetFocusable = { focusable -> setFocusable(focusable) },
                             onOpenFull = {
                                 dismiss(appCtx)
@@ -209,6 +238,7 @@ object VoiceOverlay {
         layoutParams = lp
         owner = newOwner
         activeRuntime = runtime
+        isHidden = false
         isShowing = true
         runtime.start()
         runtime.voice.opened()
@@ -226,6 +256,8 @@ object VoiceOverlay {
         layoutParams = null
         owner = null
         activeRuntime = null
+        preTypingY = null
+        isHidden = false
         isShowing = false
         if (view != null && wm != null) runCatching { wm.removeViewImmediate(view) }
         runCatching { curOwner?.destroy() }
@@ -246,7 +278,24 @@ object VoiceOverlay {
         val maxY = (screenHeight - view.height).coerceAtLeast(0)
         lp.x = (lp.x + dx.toInt()).coerceIn(0, maxX)
         lp.y = (lp.y + dy.toInt()).coerceIn(0, maxY)
+        lastX = lp.x
+        lastY = lp.y
         runCatching { wm.updateViewLayout(view, lp) }
+    }
+
+    private fun loadPosition(context: Context) {
+        if (lastX != null && lastY != null) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(KEY_X) && prefs.contains(KEY_Y)) {
+            lastX = prefs.getInt(KEY_X, 0)
+            lastY = prefs.getInt(KEY_Y, 0)
+        }
+    }
+
+    private fun savePosition(context: Context) {
+        val x = lastX ?: return
+        val y = lastY ?: return
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_X, x).putInt(KEY_Y, y).apply()
     }
 
     private fun setFocusable(focusable: Boolean) {
@@ -259,9 +308,36 @@ object VoiceOverlay {
             } else {
                 BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             }
-        if (lp.flags == nextFlags) return
+        val nextSoftInput =
+            if (focusable) {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+        var changed = lp.flags != nextFlags || lp.softInputMode != nextSoftInput
         lp.flags = nextFlags
-        runCatching { wm.updateViewLayout(view, lp) }
+        lp.softInputMode = nextSoftInput
+        if (focusable) {
+            val threshold = (screenHeight * 0.42f).toInt()
+            if (screenHeight > 0 && lp.y > threshold) {
+                if (preTypingY == null) preTypingY = lp.y
+                lp.y = (screenHeight * 0.16f).toInt().coerceAtLeast(0)
+                changed = true
+            }
+        } else {
+            val savedY = preTypingY
+            if (savedY != null) {
+                preTypingY = null
+                lp.y = savedY.coerceIn(0, (screenHeight - view.height).coerceAtLeast(0))
+                changed = true
+            }
+        }
+        if (changed) runCatching { wm.updateViewLayout(view, lp) }
+        if (focusable) {
+            view.post { view.requestFocus() }
+        } else {
+            view.clearFocus()
+        }
     }
 
     @SuppressLint("InlinedApi")
@@ -275,6 +351,9 @@ object VoiceOverlay {
 
     private const val BASE_FLAGS =
         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+    private const val PREFS = "voice_overlay"
+    private const val KEY_X = "x"
+    private const val KEY_Y = "y"
 
     private class OverlayOwner :
         LifecycleOwner,
@@ -366,11 +445,15 @@ class VoiceOverlayService : Service() {
 private fun VoiceOverlayContent(
     runtime: Runtime,
     onMoveBy: (Float, Float) -> Unit,
+    onDragEnd: () -> Unit,
     onSetFocusable: (Boolean) -> Unit,
     onOpenFull: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
     val session = runtime.voice
     val speaker = runtime.speaker
     val speech = remember { Speech(context.applicationContext) { speaker.locale } }
@@ -386,8 +469,28 @@ private fun VoiceOverlayContent(
         onDispose { speech.cancel() }
     }
 
+    fun showKeyboard() {
+        runCatching { focusRequester.requestFocus() }
+        keyboard?.show()
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        view.post {
+            runCatching { focusRequester.requestFocus() }
+            imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
     LaunchedEffect(expanded, typing) {
-        onSetFocusable(expanded && typing)
+        val active = expanded && typing
+        onSetFocusable(active)
+        if (active) {
+            delay(80)
+            view.requestFocus()
+            showKeyboard()
+        } else {
+            val imm = context.getSystemService(InputMethodManager::class.java)
+            view.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+            keyboard?.hide()
+        }
     }
 
     LaunchedEffect(session.approvals.size) {
@@ -411,8 +514,8 @@ private fun VoiceOverlayContent(
             return
         }
         speaker.stop()
-        val after = session.sendAfter.takeIf { it > 0 }
-        speech.start(hold = true, quietStop = after, waitStop = 30_000L) { heard ->
+        val after = session.sendAfter.takeIf { it > 0 } ?: OVERLAY_QUIET_STOP_MS
+        speech.start(hold = true, quietStop = after, waitStop = OVERLAY_QUIET_STOP_MS) { heard ->
             if (heard.isNotBlank()) session.ask(heard)
         }
     }
@@ -440,7 +543,7 @@ private fun VoiceOverlayContent(
                 .background(Palette.surface.copy(alpha = 0.94f))
                 .border(1.5.dp, orbColor.copy(alpha = 0.85f), CircleShape)
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(onDragEnd = onDragEnd) { change, dragAmount ->
                         change.consume()
                         onMoveBy(dragAmount.x, dragAmount.y)
                     }
@@ -448,11 +551,13 @@ private fun VoiceOverlayContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            val orbDesc = stringResource(R.string.voice_tap)
             Box(
                 Modifier
                     .size(36.dp)
                     .clip(CircleShape)
                     .background(orbColor.copy(alpha = if (speech.listening) 0.25f else 0.1f))
+                    .semantics { contentDescription = orbDesc }
                     .clickable {
                         if (session.approvals.isNotEmpty()) {
                             expanded = true
@@ -526,7 +631,7 @@ private fun VoiceOverlayContent(
             Modifier
                 .fillMaxWidth()
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(onDragEnd = onDragEnd) { change, dragAmount ->
                         change.consume()
                         onMoveBy(dragAmount.x, dragAmount.y)
                     }
@@ -734,6 +839,7 @@ private fun VoiceOverlayContent(
                         .weight(1f)
                         .clip(LauncherStyle.shape(8.dp))
                         .background(Palette.background)
+                        .clickable { showKeyboard() }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
                     if (draft.text.isEmpty()) {
@@ -742,7 +848,7 @@ private fun VoiceOverlayContent(
                     BasicTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                         textStyle = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small),
                         cursorBrush = SolidColor(Palette.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -844,3 +950,5 @@ private fun RowScope.OverlayAnswer(
 ) {
     BasicText(label, style = Mono.copy(color = if (filled) Palette.background else color, fontSize = TextSize.Small), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
+
+private const val OVERLAY_QUIET_STOP_MS = 30_000L

@@ -411,9 +411,15 @@ class VoiceSession(
 
     private fun withNote(said: String): String {
         sent++
+        link?.typingMode = typing
         val note =
             when {
-                typing != toldTyping -> if (typing) TYPING_NOTE else TALKING_NOTE
+                typing != toldTyping ->
+                    when {
+                        typing -> TYPING_NOTE
+                        link?.needsVoicePrompt == true -> null
+                        else -> TALKING_NOTE
+                    }
                 !typing && link?.instructed == false && sent % REMIND_EVERY == 0 -> VOICE_REMINDER
                 else -> null
             }

@@ -19,6 +19,7 @@ import dev.omalauncher.storage.PhoneFolders
 import dev.omalauncher.PickActivity
 import dev.omalauncher.R
 import dev.omalauncher.ui.files.mimeOf
+import dev.omalauncher.ui.voice.VoiceOverlay
 import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.runtime.battery
 import android.content.ActivityNotFoundException
@@ -239,6 +240,7 @@ class PhoneBridge(
                 "toggle" -> withContext(Dispatchers.IO) { toggleSystem(args.getOrNull(1), args.getOrNull(2)) }
                 "root" -> withContext(Dispatchers.IO) { rootStatus(args.getOrNull(1)) }
                 "desktop" -> desktopCommand(args.getOrNull(1), args.getOrNull(2))
+                "ui" -> uiCommand(args.drop(1))
                 else -> Answer.Usage("unknown command '${args[0]}'")
             }
         } catch (e: Exception) {
@@ -640,6 +642,25 @@ class PhoneBridge(
         }
     }
 
+    private suspend fun uiCommand(args: List<String>): Answer =
+        when (args.firstOrNull()?.lowercase()) {
+            "policy" -> Answer.Ok(Obj(mapOf("allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]))))
+            "overlay" ->
+                when (args.getOrNull(1)?.lowercase()) {
+                    "hide" -> {
+                        withContext(Dispatchers.Main) { VoiceOverlay.setHidden(true) }
+                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                    }
+                    "show" -> {
+                        withContext(Dispatchers.Main) { VoiceOverlay.setHidden(false) }
+                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                    }
+                    null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                    else -> Answer.Usage("ui overlay: hide, show, or status")
+                }
+            else -> Answer.Usage("ui: overlay <hide|show|status>, policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|dump>")
+        }
+
     internal sealed class Answer(
         val text: String,
     ) {
@@ -679,7 +700,7 @@ class PhoneBridge(
         const val COMMAND = "omalauncher"
         const val OLD_COMMAND = "phone"
         const val SCRIPT = "$COMMAND.sh"
-        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "pick", "devices", "install", "uninstall", "forcestop", "freeze", "unfreeze", "toggle", "root", "desktop", "version")
+        val COMMANDS = listOf("location", "calendar", "airpods", "battery", "notify", "share", "folders", "ls", "get", "put", "pick", "devices", "install", "uninstall", "forcestop", "freeze", "unfreeze", "toggle", "root", "desktop", "ui", "version")
         val TOGGLES = listOf("wifi", "bluetooth", "data", "airplane", "saver", "nfc")
         private val PRIVILEGED_COMMANDS = setOf("install", "uninstall", "forcestop", "freeze", "unfreeze", "toggle")
 
