@@ -74,7 +74,7 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
-       omalauncher ui <open-uri|tap|swipe|text|key|shot|dump|overlay|awake|policy> [...]
+       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|overlay|awake|policy> [...]
                                   direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
@@ -217,6 +217,48 @@ case $1 in
   link) [ $# -ge 3 ] || usage ;;
   *) usage ;;
 esac
+if [ "$1" = ui ] && [ "${2-}" = ocr ]; then
+  shift 2
+  ui_img=${1:-}
+  ui_mode=${2:-text}
+  ui_arg=${3:-}
+  [ -n "$ui_img" ] && [ $# -le 3 ] || usage
+  ui_img=$(absolute "$ui_img")
+  if [ ! -f "$ui_img" ]; then
+    echo "omalauncher: ui ocr: no $ui_img" >&2
+    exit 2
+  fi
+  if ! command -v tesseract >/dev/null 2>&1; then
+    printf 'status=missing_tesseract install="pacman -S --needed tesseract tesseract-data-eng tesseract-data-ind"\n'
+    exit 3
+  fi
+  ui_tsv=$(mktemp)
+  trap 'rm -f "$ui_tsv"' EXIT
+  tesseract "$ui_img" stdout -l "${OCR_LANG:-ind+eng}" --psm "${OCR_PSM:-11}" tsv 2>/dev/null >"$ui_tsv"
+  case "$ui_mode" in
+    text)
+      awk -F'\t' 'NR>1 && $12!="" {
+        key=$2"."$3"."$4"."$5
+        if (key!=prev && prev!="") print line
+        line=(key==prev ? line" "$12 : $12)
+        prev=key
+      } END { if (prev!="") print line }' "$ui_tsv"
+      ;;
+    find)
+      [ -n "$ui_arg" ] || usage
+      awk -F'\t' -v pat="$ui_arg" 'NR>1 && $12!="" && ($11+0)>=60 && tolower($12) ~ tolower(pat) {
+        printf "%d %d\tconf=%.0f\t%s\n", int($7+$9/2), int($8+$10/2), $11, $12
+      }' "$ui_tsv"
+      ;;
+    items)
+      awk -F'\t' -v min="${ui_arg:-70}" 'NR>1 && $12!="" && ($11+0)>=min {
+        printf "%d,%d\tconf=%.0f\t%s\n", int($7+$9/2), int($8+$10/2), $11, $12
+      }' "$ui_tsv"
+      ;;
+    *) usage ;;
+  esac
+  exit 0
+fi
 if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ]; then
   if ! command -v android-su >/dev/null 2>&1; then
     echo "omalauncher: ui requires KernelSU root (android-su)" >&2

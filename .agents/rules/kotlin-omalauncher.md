@@ -12,3 +12,5 @@ globs: "*.kt"
 - Update shared reactive state atomically with `MutableStateFlow.update { ... }` rather than non-atomic read-modify-write sequences.
 - Avoid `!!` non-null assertions; prefer safe calls, early returns, or contextual checks.
 - Preserve existing comment counts in `app/src/test/resources/comment-baseline.txt` and never introduce disallowed comments.
+- Inside `View.apply { ... }` / `ComposeView.apply { ... }`, qualify singleton helper calls (e.g. `ObjectName.helper(...)`) and avoid names that collide with `android.view.View` methods like `setFocusable` so the receiver cannot silently shadow them.
+- When updating `WindowManager.LayoutParams.flags`, compare only the flag bits you control (`((lp.flags xor nextFlags) and mask) != 0`) and preserve system-added bits such as `FLAG_HARDWARE_ACCELERATED`; prefer `updateViewLayout` over `removeViewImmediate` + `addView` for `ComposeView` overlays.
