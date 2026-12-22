@@ -131,7 +131,6 @@ object VoiceOverlay {
     private var lastY: Int? = null
     private var preTypingY: Int? = null
     private var typingActive = false
-    private var reattaching = false
     private var onExitTyping: (() -> Unit)? = null
 
     var isShowing by mutableStateOf(false)
@@ -321,16 +320,15 @@ object VoiceOverlay {
     }
 
     private fun setWindowFocusable(focusable: Boolean) {
-        if (reattaching) return
         typingActive = focusable
         val view = rootView ?: return
         val wm = windowManager ?: return
         val lp = layoutParams ?: return
         val nextFlags =
             if (focusable) {
-                BASE_FLAGS and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM.inv()
+                lp.flags and FOCUS_FLAGS_MASK.inv()
             } else {
-                BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                (lp.flags and FOCUS_FLAGS_MASK.inv()) or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             }
         val nextSoftInput =
             if (focusable) {
@@ -338,7 +336,8 @@ object VoiceOverlay {
             } else {
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
-        val flagsChanged = lp.flags != nextFlags || lp.softInputMode != nextSoftInput
+        val flagsChanged =
+            ((lp.flags xor nextFlags) and FOCUS_FLAGS_MASK) != 0 || lp.softInputMode != nextSoftInput
         var nextY = lp.y
         if (focusable) {
             val threshold = (screenHeight * 0.42f).toInt()
@@ -362,27 +361,11 @@ object VoiceOverlay {
                 softInputMode = nextSoftInput
                 y = nextY
             }
-        if (flagsChanged) {
-            reattaching = true
-            try {
-                runCatching { wm.removeViewImmediate(view) }
-                    .onFailure { Log.w(TAG, "removeViewImmediate failed", it) }
-                runCatching { wm.addView(view, nextLp) }
-                    .onSuccess {
-                        layoutParams = nextLp
-                        Log.i(TAG, "overlay reattached focusable=$focusable flags=0x${nextLp.flags.toString(16)} sim=0x${nextLp.softInputMode.toString(16)}")
-                    }.onFailure { err ->
-                        Log.e(TAG, "overlay addView failed for focusable=$focusable", err)
-                        runCatching { wm.addView(view, lp) }
-                    }
-            } finally {
-                reattaching = false
-            }
-        } else {
-            runCatching { wm.updateViewLayout(view, nextLp) }
-                .onSuccess { layoutParams = nextLp }
-                .onFailure { Log.e(TAG, "updateViewLayout failed", it) }
-        }
+        runCatching { wm.updateViewLayout(view, nextLp) }
+            .onSuccess {
+                layoutParams = nextLp
+                Log.i(TAG, "overlay updated focusable=$focusable flags=0x${nextLp.flags.toString(16)} sim=0x${nextLp.softInputMode.toString(16)}")
+            }.onFailure { Log.e(TAG, "updateViewLayout failed", it) }
         if (!focusable) {
             windowFocused = false
             view.clearFocus()
@@ -401,6 +384,8 @@ object VoiceOverlay {
     private const val TAG = "VoiceOverlay"
     private const val BASE_FLAGS =
         WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+    private const val FOCUS_FLAGS_MASK =
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
     private const val PREFS = "voice_overlay"
     private const val KEY_X = "x"
     private const val KEY_Y = "y"
