@@ -59,14 +59,14 @@ git -C "$SRC" checkout -q FETCH_HEAD
 [ "$(git -C "$SRC" rev-parse HEAD)" = "$GHOSTTY_COMMIT" ] || { echo "ghostty: not commit $GHOSTTY_COMMIT" >&2; exit 1; }
 
 build() {
-  local target=$1 prefix=$2
-  echo "building libghostty-vt for $target"
+  local target=$1 prefix=$2 cpu=${3:-}
+  echo "building libghostty-vt for ${target:-host}"
   (cd "$SRC" && ANDROID_NDK_HOME="$NDK" "$ZIG" build -Demit-lib-vt=true -Doptimize=ReleaseFast \
-    ${target:+-Dtarget=$target} --prefix "$prefix")
+    ${target:+-Dtarget=$target} ${cpu:+-Dcpu=$cpu} --prefix "$prefix")
 }
 
 build "aarch64-linux-android.$API" "$WORK/android"
-[ "${HOST:-1}" = 0 ] || build "" "$WORK/host"
+[ "${HOST:-1}" = 0 ] || build "" "$WORK/host" "baseline"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/arm64-v8a"
