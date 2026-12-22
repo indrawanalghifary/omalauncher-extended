@@ -298,4 +298,8 @@
     <string name="terminal_sessions">세션</string>
     <string name="terminal_new_session">새 세션</string>
     <string name="terminal_close_session">세션 닫기</string>
+    <string name="linux_secure_capture_on">보안 캡처: 켜짐</string>
+    <string name="linux_secure_capture_off">보안 캡처: 꺼짐</string>
+    <string name="linux_ui_keep_screen_on">UI 화면 유지: 켜짐</string>
+    <string name="linux_ui_keep_screen_off">UI 화면 유지: 꺼짐</string>
 </resources>

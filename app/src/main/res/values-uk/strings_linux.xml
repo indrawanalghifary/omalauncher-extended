@@ -258,4 +258,8 @@
     <string name="terminal_sessions">сесії</string>
     <string name="terminal_new_session">нова сесія</string>
     <string name="terminal_close_session">закрити сесію</string>
+    <string name="linux_secure_capture_on">захищений екран: увімк</string>
+    <string name="linux_secure_capture_off">захищений екран: вимк</string>
+    <string name="linux_ui_keep_screen_on">екран ui: увімк</string>
+    <string name="linux_ui_keep_screen_off">екран ui: вимк</string>
 </resources>

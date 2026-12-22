@@ -243,4 +243,8 @@
     <string name="terminal_sessions">セッション</string>
     <string name="terminal_new_session">新しいセッション</string>
     <string name="terminal_close_session">セッションを閉じる</string>
+    <string name="linux_secure_capture_on">セキュア撮影: オン</string>
+    <string name="linux_secure_capture_off">セキュア撮影: オフ</string>
+    <string name="linux_ui_keep_screen_on">UI画面オン維持: オン</string>
+    <string name="linux_ui_keep_screen_off">UI画面オン維持: オフ</string>
 </resources>

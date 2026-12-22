@@ -258,4 +258,8 @@
     <string name="terminal_sessions">phiên</string>
     <string name="terminal_new_session">phiên mới</string>
     <string name="terminal_close_session">đóng phiên</string>
+    <string name="linux_secure_capture_on">chụp bảo mật: bật</string>
+    <string name="linux_secure_capture_off">chụp bảo mật: tắt</string>
+    <string name="linux_ui_keep_screen_on">giữ sáng màn hình ui: bật</string>
+    <string name="linux_ui_keep_screen_off">giữ sáng màn hình ui: tắt</string>
 </resources>

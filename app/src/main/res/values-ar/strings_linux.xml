@@ -323,4 +323,8 @@
     <string name="terminal_sessions">الجلسات</string>
     <string name="terminal_new_session">جلسة جديدة</string>
     <string name="terminal_close_session">إغلاق الجلسة</string>
+    <string name="linux_secure_capture_on">التقاط آمن: تشغيل</string>
+    <string name="linux_secure_capture_off">التقاط آمن: إيقاف</string>
+    <string name="linux_ui_keep_screen_on">إبقاء الشاشة: تشغيل</string>
+    <string name="linux_ui_keep_screen_off">إبقاء الشاشة: إيقاف</string>
 </resources>

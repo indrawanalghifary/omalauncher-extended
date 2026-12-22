@@ -248,4 +248,8 @@
     <string name="terminal_sessions">oturumlar</string>
     <string name="terminal_new_session">yeni oturum</string>
     <string name="terminal_close_session">oturumu kapat</string>
+    <string name="linux_secure_capture_on">güvenli yakalama: açık</string>
+    <string name="linux_secure_capture_off">güvenli yakalama: kapalı</string>
+    <string name="linux_ui_keep_screen_on">ui ekran açık: açık</string>
+    <string name="linux_ui_keep_screen_off">ui ekran açık: kapalı</string>
 </resources>

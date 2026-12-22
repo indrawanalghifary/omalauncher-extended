@@ -249,4 +249,8 @@
     <string name="terminal_sessions">sitzungen</string>
     <string name="terminal_new_session">neue sitzung</string>
     <string name="terminal_close_session">sitzung schließen</string>
+    <string name="linux_secure_capture_on">sichere aufnahme: an</string>
+    <string name="linux_secure_capture_off">sichere aufnahme: aus</string>
+    <string name="linux_ui_keep_screen_on">ui wach: an</string>
+    <string name="linux_ui_keep_screen_off">ui wach: aus</string>
 </resources>

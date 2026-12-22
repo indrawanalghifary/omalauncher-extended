@@ -370,6 +370,8 @@ private fun KsuChrootRow(runtime: Runtime) {
                     "off" -> Palette.muted
                     else -> Palette.green
                 }
+            val allowSecure = runtime.style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]
+            val keepAwake = runtime.style.style[Style.LINUX_UI_KEEP_SCREEN_ON]
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BracketAction(
                     stringResource(userModeLabel),
@@ -391,6 +393,20 @@ private fun KsuChrootRow(runtime: Runtime) {
                     Modifier.passesKeys(),
                 ) {
                     runtime.style.update { it.with(Style.LINUX_STORAGE_MODE, nextStorageMode) }
+                }
+                BracketAction(
+                    stringResource(if (allowSecure) R.string.linux_secure_capture_on else R.string.linux_secure_capture_off),
+                    if (allowSecure) Palette.red else Palette.muted,
+                    Modifier.passesKeys(),
+                ) {
+                    runtime.style.update { it.with(Style.LINUX_ALLOW_SECURE_CAPTURE, !allowSecure) }
+                }
+                BracketAction(
+                    stringResource(if (keepAwake) R.string.linux_ui_keep_screen_on else R.string.linux_ui_keep_screen_off),
+                    if (keepAwake) Palette.green else Palette.muted,
+                    Modifier.passesKeys(),
+                ) {
+                    runtime.style.update { it.with(Style.LINUX_UI_KEEP_SCREEN_ON, !keepAwake) }
                 }
             }
         }

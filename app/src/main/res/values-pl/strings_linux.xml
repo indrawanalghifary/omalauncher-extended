@@ -313,4 +313,8 @@
     <string name="terminal_sessions">sesje</string>
     <string name="terminal_new_session">nowa sesja</string>
     <string name="terminal_close_session">zamknij sesję</string>
+    <string name="linux_secure_capture_on">bezpieczne zrzuty: wł.</string>
+    <string name="linux_secure_capture_off">bezpieczne zrzuty: wył.</string>
+    <string name="linux_ui_keep_screen_on">ekran ui włączony: tak</string>
+    <string name="linux_ui_keep_screen_off">ekran ui włączony: nie</string>
 </resources>

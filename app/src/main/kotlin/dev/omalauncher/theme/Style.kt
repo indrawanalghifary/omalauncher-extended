@@ -340,6 +340,7 @@ class Style(
         val LINUX_USER_MODE = Setting.Choice("linux.user-mode", "off", listOf("off", "terminals", "all"), "Run Linux processes as unprivileged user alarm (uid 961) under KernelSU: \"off\" (root), \"terminals\" (interactive terminals only), or \"all\" (terminals and GUI apps).")
         val LINUX_HOST_BRIDGE_POLICY = Setting.Choice("linux.host-bridge-policy", "confirm", listOf("confirm", "root-only", "open"), "Control privileged Android host actions (install, uninstall, forcestop, freeze, unfreeze, toggle, root diag) via omalauncher: \"confirm\" (uid 0 auto-allows under KSU, otherwise prompts on Android), \"root-only\" (KSU uid 0 only), or \"open\" (no prompt).")
         val LINUX_ALLOW_SECURE_CAPTURE = Setting.Flag("linux.allow-secure-capture", false, "Allow omalauncher ui shot to proceed on FLAG_SECURE windows without blocking when permitted by the user (Android may still return a blank image unless allowed system-wide).")
+        val LINUX_UI_KEEP_SCREEN_ON = Setting.Flag("linux.ui-keep-screen-on", false, "Keep the screen awake with a temporary timeout while omalauncher ui commands run.")
         val LINUX_STORAGE_MODE = Setting.Choice("linux.storage-mode", "shared", listOf("shared", "rw", "ro", "off"), "Control how Android internal storage is mounted at /sdcard under KernelSU: \"shared\" (only /sdcard/Omalauncher), \"rw\" (full storage read-write), \"ro\" (full storage read-only), or \"off\" (no Android storage mounted).")
     }
 
@@ -377,7 +378,7 @@ object StyleFile {
         with(Style) {
             listOf(THEME, BACKGROUND, FONT, APP_TILES, RECENT_APPS, APP_ANIMATION, EMPTY_PAGE_LEFT, EMPTY_PAGE_RIGHT, PARALLAX, PAGE_TURN, HOME_PAGE, COLUMNS, FORCE_SINGLE_PAGE, COVER_SCREEN, UNFOLDED_LAYOUT, UNFOLDED_COLUMNS, GAPS_IN, GAPS_OUT, TILE_OPACITY, TILE_FROST, TILE_BORDER_WIDTH, TILE_BORDER, TILE_BORDER_FOCUSED) +
                 listOf(SCREEN_GAPS_OUT, SCREEN_BORDER_WIDTH, SCREEN_WRAP, KEYBAR_GAPS_OUT, KEYBAR_BORDER_WIDTH, MONOCHROME_ICONS, DRAWER_ICONS, ICON_PACK, ICON_SHAPE, ICON_SIZE, ICON_BACKDROP, ICON_GRAYSCALE, ICON_TINT, ICON_HOME_LABELS, ICON_DRAWER_LABELS, BAR_SEARCH_ACTIONS, BAR_POSITION, BAR_ORDER, BAR_HEIGHT, BAR_WIDTH, RECENTS_SIZE, RECENTS_WIDTH, DRAWER_KEYBOARD, CORNER_SCALE) +
-                listOf(STATUS_BAR_SHOWN) + STATUS_BAR.all + NAVIGATION_BAR.all + listOf(TERMINAL_BUILT_IN, TERMINAL_FONT, TERMINAL_TEXT, TERMINAL_SUGGESTIONS, TERMINAL_USER_MODE, TERMINAL_SPLASH, KEYBOARD_BUTTON, SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, TWO_FINGER_UP, TWO_FINGER_DOWN, PINCH_IN, PINCH_OUT, SNAPSHOT_BEFORE_UPDATE, SNAPSHOT_KEEP, SNAPSHOT_HOME, AGENT_STATUS, DESKTOP_AUTO_START, DESKTOP_SCALE, DESKTOP_MAX_TASKS, LINUX_USER_MODE, LINUX_HOST_BRIDGE_POLICY, LINUX_ALLOW_SECURE_CAPTURE, LINUX_STORAGE_MODE)
+                listOf(STATUS_BAR_SHOWN) + STATUS_BAR.all + NAVIGATION_BAR.all + listOf(TERMINAL_BUILT_IN, TERMINAL_FONT, TERMINAL_TEXT, TERMINAL_SUGGESTIONS, TERMINAL_USER_MODE, TERMINAL_SPLASH, KEYBOARD_BUTTON, SWIPE_UP, SWIPE_DOWN, DOUBLE_TAP, TWO_FINGER_UP, TWO_FINGER_DOWN, PINCH_IN, PINCH_OUT, SNAPSHOT_BEFORE_UPDATE, SNAPSHOT_KEEP, SNAPSHOT_HOME, AGENT_STATUS, DESKTOP_AUTO_START, DESKTOP_SCALE, DESKTOP_MAX_TASKS, LINUX_USER_MODE, LINUX_HOST_BRIDGE_POLICY, LINUX_ALLOW_SECURE_CAPTURE, LINUX_UI_KEEP_SCREEN_ON, LINUX_STORAGE_MODE)
         }
 
     private val byKey = ALL.associateBy { it.key }

@@ -1,5 +1,6 @@
 package dev.omalauncher.linux
 
+import android.Manifest
 import android.content.Context
 import android.os.FileObserver
 import android.os.ParcelFileDescriptor
@@ -29,6 +30,7 @@ import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import dev.omalauncher.system.declares
 import dev.omalauncher.system.postLinuxNotification
 import dev.omalauncher.upgrade.Managed
 import dev.omalauncher.upgrade.Policy
@@ -642,9 +644,58 @@ class PhoneBridge(
         }
     }
 
+    private var uiWakeLock: PowerManager.WakeLock? = null
+
+    @Suppress("DEPRECATION")
+    private fun setUiAwake(
+        on: Boolean,
+        seconds: Int = DEFAULT_UI_AWAKE_SECONDS,
+    ): Boolean {
+        if (!on) {
+            runCatching { uiWakeLock?.takeIf { it.isHeld }?.release() }
+            return false
+        }
+        if (!context.declares(Manifest.permission.WAKE_LOCK)) return false
+        val pm = context.getSystemService(PowerManager::class.java) ?: return false
+        val lock =
+            uiWakeLock
+                ?: pm
+                    .newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "omalauncher:ui_awake")
+                    .apply { setReferenceCounted(false) }
+                    .also { uiWakeLock = it }
+        val timeoutMs = seconds.coerceIn(10, MAX_UI_AWAKE_SECONDS) * 1000L
+        return runCatching {
+            lock.acquire(timeoutMs)
+            true
+        }.getOrDefault(false)
+    }
+
     private suspend fun uiCommand(args: List<String>): Answer =
         when (args.firstOrNull()?.lowercase()) {
-            "policy" -> Answer.Ok(Obj(mapOf("allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]))))
+            "policy" ->
+                Answer.Ok(
+                    Obj(
+                        mapOf(
+                            "allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]),
+                            "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]),
+                            "awake" to bool(uiWakeLock?.isHeld == true),
+                        ),
+                    ),
+                )
+            "awake" ->
+                when (args.getOrNull(1)?.lowercase()) {
+                    "on", "pulse" -> {
+                        val secs = args.getOrNull(2)?.toIntOrNull() ?: DEFAULT_UI_AWAKE_SECONDS
+                        val held = setUiAwake(true, secs)
+                        Answer.Ok(Obj(mapOf("awake" to bool(held), "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]))))
+                    }
+                    "off" -> {
+                        setUiAwake(false)
+                        Answer.Ok(Obj(mapOf("awake" to bool(false), "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]))))
+                    }
+                    null, "", "status" -> Answer.Ok(Obj(mapOf("awake" to bool(uiWakeLock?.isHeld == true), "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]))))
+                    else -> Answer.Usage("ui awake: on [seconds], off, pulse, or status")
+                }
             "overlay" ->
                 when (args.getOrNull(1)?.lowercase()) {
                     "hide" -> {
@@ -658,7 +709,7 @@ class PhoneBridge(
                     null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     else -> Answer.Usage("ui overlay: hide, show, or status")
                 }
-            else -> Answer.Usage("ui: overlay <hide|show|status>, policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|dump>")
+            else -> Answer.Usage("ui: overlay <hide|show|status>, awake <on|off|pulse|status>, policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|dump>")
         }
 
     internal sealed class Answer(
@@ -697,6 +748,8 @@ class PhoneBridge(
     companion object {
         private const val TAG = "phone"
         private const val MAX_SOCKET_REQ = 1024 * 1024
+        private const val DEFAULT_UI_AWAKE_SECONDS = 120
+        private const val MAX_UI_AWAKE_SECONDS = 1800
         const val COMMAND = "omalauncher"
         const val OLD_COMMAND = "phone"
         const val SCRIPT = "$COMMAND.sh"

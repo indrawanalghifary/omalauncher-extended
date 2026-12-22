@@ -244,4 +244,8 @@
     <string name="terminal_sessions">会话</string>
     <string name="terminal_new_session">新建会话</string>
     <string name="terminal_close_session">关闭会话</string>
+    <string name="linux_secure_capture_on">安全截图: 开</string>
+    <string name="linux_secure_capture_off">安全截图: 关</string>
+    <string name="linux_ui_keep_screen_on">UI常亮: 开</string>
+    <string name="linux_ui_keep_screen_off">UI常亮: 关</string>
 </resources>

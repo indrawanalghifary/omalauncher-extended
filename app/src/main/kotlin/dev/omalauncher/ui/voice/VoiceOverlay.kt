@@ -11,16 +11,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Display
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
@@ -45,9 +53,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,29 +62,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -127,11 +129,16 @@ object VoiceOverlay {
     private var lastX: Int? = null
     private var lastY: Int? = null
     private var preTypingY: Int? = null
+    private var typingActive = false
+    private var onExitTyping: (() -> Unit)? = null
 
     var isShowing by mutableStateOf(false)
         private set
 
     var isHidden by mutableStateOf(false)
+        private set
+
+    var windowFocused by mutableStateOf(false)
         private set
 
     fun canShow(context: Context): Boolean =
@@ -198,16 +205,25 @@ object VoiceOverlay {
                 softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             }
         val container =
-            FrameLayout(uiCtx).apply {
-                isFocusable = true
-                isFocusableInTouchMode = true
+            object : FrameLayout(uiCtx) {
+                override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+                    super.onWindowFocusChanged(hasWindowFocus)
+                    windowFocused = hasWindowFocus
+                }
+
+                override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                    if (typingActive && event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                        onExitTyping?.invoke()
+                        return true
+                    }
+                    return super.dispatchKeyEvent(event)
+                }
+            }.apply {
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
             }
         val composeView =
             ComposeView(uiCtx).apply {
-                isFocusable = true
-                isFocusableInTouchMode = true
                 setViewTreeLifecycleOwner(newOwner)
                 setViewTreeSavedStateRegistryOwner(newOwner)
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
@@ -218,6 +234,7 @@ object VoiceOverlay {
                             onMoveBy = { dx, dy -> moveBy(dx, dy) },
                             onDragEnd = { savePosition(appCtx) },
                             onSetFocusable = { focusable -> setFocusable(focusable) },
+                            onRegisterExitTyping = { callback -> onExitTyping = callback },
                             onOpenFull = {
                                 dismiss(appCtx)
                                 InstantActivity.startInstantly(appCtx, Intent(appCtx, VoiceActivity::class.java))
@@ -257,6 +274,9 @@ object VoiceOverlay {
         owner = null
         activeRuntime = null
         preTypingY = null
+        typingActive = false
+        onExitTyping = null
+        windowFocused = false
         isHidden = false
         isShowing = false
         if (view != null && wm != null) runCatching { wm.removeViewImmediate(view) }
@@ -299,12 +319,13 @@ object VoiceOverlay {
     }
 
     private fun setFocusable(focusable: Boolean) {
+        typingActive = focusable
         val view = rootView ?: return
         val wm = windowManager ?: return
         val lp = layoutParams ?: return
         val nextFlags =
             if (focusable) {
-                BASE_FLAGS
+                BASE_FLAGS and WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM.inv()
             } else {
                 BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             }
@@ -333,9 +354,7 @@ object VoiceOverlay {
             }
         }
         if (changed) runCatching { wm.updateViewLayout(view, lp) }
-        if (focusable) {
-            view.post { view.requestFocus() }
-        } else {
+        if (!focusable) {
             view.clearFocus()
         }
     }
@@ -447,13 +466,12 @@ private fun VoiceOverlayContent(
     onMoveBy: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
     onSetFocusable: (Boolean) -> Unit,
+    onRegisterExitTyping: (() -> Unit) -> Unit,
     onOpenFull: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
     val session = runtime.voice
     val speaker = runtime.speaker
     val speech = remember { Speech(context.applicationContext) { speaker.locale } }
@@ -461,35 +479,37 @@ private fun VoiceOverlayContent(
     var expanded by remember { mutableStateOf(false) }
     var pickingAgent by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf(TextFieldValue("")) }
+    var draft by remember { mutableStateOf("") }
+    var editTextRef by remember { mutableStateOf<EditText?>(null) }
 
     DisposableEffect(Unit) {
+        onRegisterExitTyping { typing = false }
         speaker.warmUp()
         session.wake()
         onDispose { speech.cancel() }
     }
 
-    fun showKeyboard() {
-        runCatching { focusRequester.requestFocus() }
-        keyboard?.show()
-        val imm = context.getSystemService(InputMethodManager::class.java)
-        view.post {
-            runCatching { focusRequester.requestFocus() }
-            imm?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
-        }
-    }
-
     LaunchedEffect(expanded, typing) {
         val active = expanded && typing
         onSetFocusable(active)
-        if (active) {
-            delay(80)
-            view.requestFocus()
-            showKeyboard()
-        } else {
-            val imm = context.getSystemService(InputMethodManager::class.java)
-            view.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
-            keyboard?.hide()
+        if (!active) {
+            val target = editTextRef ?: view
+            val imm = target.context.getSystemService(InputMethodManager::class.java)
+            target.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
+            target.clearFocus()
+        }
+    }
+
+    LaunchedEffect(expanded, typing, editTextRef, VoiceOverlay.windowFocused) {
+        if (!expanded || !typing) return@LaunchedEffect
+        val edit = editTextRef ?: return@LaunchedEffect
+        edit.post {
+            edit.requestFocus()
+            if (VoiceOverlay.windowFocused) {
+                val imm = edit.context.getSystemService(InputMethodManager::class.java)
+                imm?.restartInput(edit)
+                imm?.showSoftInput(edit, 0)
+            }
         }
     }
 
@@ -521,9 +541,10 @@ private fun VoiceOverlayContent(
     }
 
     fun sendDraft() {
-        val text = draft.text.trim()
+        val text = (editTextRef?.text?.toString() ?: draft).trim()
         if (text.isEmpty()) return
-        draft = TextFieldValue("")
+        draft = ""
+        editTextRef?.setText("")
         session.ask(text)
     }
 
@@ -829,6 +850,11 @@ private fun VoiceOverlayContent(
         }
 
         if (typing) {
+            val hintText = stringResource(R.string.voice_message, agentName)
+            val fgArgb = Palette.foreground.toArgb()
+            val hintArgb = Palette.muted.toArgb()
+            val currentSend by rememberUpdatedState(::sendDraft)
+            val currentSetFocusable by rememberUpdatedState(onSetFocusable)
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -839,21 +865,82 @@ private fun VoiceOverlayContent(
                         .weight(1f)
                         .clip(LauncherStyle.shape(8.dp))
                         .background(Palette.background)
-                        .clickable { showKeyboard() }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 ) {
-                    if (draft.text.isEmpty()) {
-                        BasicText(stringResource(R.string.voice_message, agentName), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
-                    }
-                    BasicTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
-                        textStyle = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small),
-                        cursorBrush = SolidColor(Palette.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        keyboardActions = KeyboardActions(onSend = { sendDraft() }),
-                        singleLine = true,
+                    AndroidView(
+                        modifier = Modifier.fillMaxWidth(),
+                        factory = { ctx ->
+                            EditText(ctx).apply {
+                                background = null
+                                isSingleLine = true
+                                maxLines = 1
+                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                                imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                                typeface = Typeface.MONOSPACE
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, TextSize.Small.value)
+                                setPadding(0, 0, 0, 0)
+                                isFocusable = true
+                                isFocusableInTouchMode = true
+                                isCursorVisible = true
+                                setTextColor(fgArgb)
+                                setHintTextColor(hintArgb)
+                                hint = hintText
+                                setText(draft)
+                                setOnEditorActionListener { _, actionId, event ->
+                                    val isSend = actionId == EditorInfo.IME_ACTION_SEND
+                                    val isEnter = event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
+                                    if (isSend || isEnter) {
+                                        currentSend()
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                addTextChangedListener(
+                                    object : TextWatcher {
+                                        override fun beforeTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            count: Int,
+                                            after: Int,
+                                        ) {}
+
+                                        override fun onTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            before: Int,
+                                            count: Int,
+                                        ) {}
+
+                                        override fun afterTextChanged(s: Editable?) {
+                                            val next = s?.toString().orEmpty()
+                                            if (draft != next) draft = next
+                                        }
+                                    },
+                                )
+                                setOnClickListener {
+                                    currentSetFocusable(true)
+                                    requestFocus()
+                                    val imm = context.getSystemService(InputMethodManager::class.java)
+                                    imm?.restartInput(this)
+                                    imm?.showSoftInput(this, 0)
+                                }
+                                editTextRef = this
+                            }
+                        },
+                        update = { edit ->
+                            edit.hint = hintText
+                            edit.setTextColor(fgArgb)
+                            edit.setHintTextColor(hintArgb)
+                            if (edit.text.toString() != draft) {
+                                edit.setText(draft)
+                                edit.setSelection(draft.length)
+                            }
+                            editTextRef = edit
+                        },
+                        onRelease = { edit ->
+                            if (editTextRef === edit) editTextRef = null
+                        },
                     )
                 }
                 BasicText(

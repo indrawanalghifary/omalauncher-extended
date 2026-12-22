@@ -1244,13 +1244,13 @@ class WidgetEngine(
             disable or re-enable apps, and `omalauncher toggle <wifi|bluetooth|data|airplane|saver|nfc> [on|off]`
             switches phone radios and modes directly. `omalauncher ui` automates Android screens directly under KernelSU
             root (`open-uri <uri>`, `tap <x> <y>`, `swipe <x1> <y1> <x2> <y2> [ms]`, `text <str>`, `key <KEY>`,
-            `shot <file> [--width N]`, `dump [file]`, `overlay <hide|show|status>`, `policy`): prefer `open-uri` /
+            `shot <file> [--width N]`, `dump [file]`, `overlay <hide|show|status>`, `awake <on|off|status>`, `policy`): prefer `open-uri` /
             `am start` over `monkey`, and trust `omalauncher ui dump`'s `status=`/`fallback=` lines rather than exit
             code 0 alone (when `no_file`, `empty_app_tree`, or `a11y_conflict` is reported, switch directly to
             `shot` or local OCR with optional `tesseract` instead of retrying `uiautomator`). `FLAG_SECURE` windows
             are only gated when `linux.allow-secure-capture` is false; when the user sets it true, `omalauncher ui shot`
             attempts capture without restricting it (reporting `secure_capture_failed` only if Android itself returns
-            an empty image). `omalauncher desktop [start|stop|status|scale <val>]`
+            an empty image). `linux.ui-keep-screen-on` refreshes a temporary wake lock during `omalauncher ui` commands. `omalauncher desktop [start|stop|status|scale <val>]`
             controls the external HDMI Omarchy desktop (synced to the active theme). Inside desktop and Linux windows,
             `Ctrl+Alt+K` attaches/detaches Gboard quietly so hardware shortcuts (`Alt+V` clipboard, `Alt+T` translate,
             `Alt+.` emoji) and dictation work over native `zwp_text_input_v3` / `/run/user/0/ime.sock` without popping a

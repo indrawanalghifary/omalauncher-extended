@@ -379,4 +379,8 @@
     <string name="terminal_sessions">sessions</string>
     <string name="terminal_new_session">new session</string>
     <string name="terminal_close_session">close session</string>
+    <string name="linux_secure_capture_on">secure capture: on</string>
+    <string name="linux_secure_capture_off">secure capture: off</string>
+    <string name="linux_ui_keep_screen_on">ui awake: on</string>
+    <string name="linux_ui_keep_screen_off">ui awake: off</string>
 </resources>

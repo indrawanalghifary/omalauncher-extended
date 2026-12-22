@@ -37,18 +37,30 @@ jobs:
           scripts/fetch-proot.sh
 
       - name: Install the NDK
+        id: ndk
         run: |
           ndk=$(sed -n 's/^NDK_VERSION=//p' scripts/fetch-proot.sh)
+          echo "version=$ndk" >> "$GITHUB_OUTPUT"
           [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
 
       - uses: actions/cache@v6
+        id: ghostty
+        with:
+          path: app/src/main/cpp/ghostty-vt
+          key: ghostty-vt-${{ runner.os }}-${{ steps.ndk.outputs.version }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh') }}
+
+      - uses: actions/cache@v6
+        if: steps.ghostty.outputs.cache-hit != 'true'
         with:
           path: |
             build/zig
             ~/.cache/zig
-          key: ghostty-vt-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh') }}
+          key: zig-${{ runner.os }}-${{ hashFiles('scripts/fetch-ghostty-vt.sh') }}
+          restore-keys: |
+            zig-${{ runner.os }}-
 
       - name: Build libghostty-vt
+        if: steps.ghostty.outputs.cache-hit != 'true'
         run: scripts/fetch-ghostty-vt.sh
 
       - uses: actions/cache@v6

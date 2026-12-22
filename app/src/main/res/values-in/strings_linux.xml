@@ -244,4 +244,8 @@
     <string name="terminal_sessions">sesi</string>
     <string name="terminal_new_session">sesi baru</string>
     <string name="terminal_close_session">tutup sesi</string>
+    <string name="linux_secure_capture_on">tangkap aman: aktif</string>
+    <string name="linux_secure_capture_off">tangkap aman: mati</string>
+    <string name="linux_ui_keep_screen_on">layar ui hidup: aktif</string>
+    <string name="linux_ui_keep_screen_off">layar ui hidup: mati</string>
 </resources>

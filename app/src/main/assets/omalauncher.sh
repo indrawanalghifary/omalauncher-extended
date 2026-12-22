@@ -74,7 +74,7 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
-       omalauncher ui <open-uri|tap|swipe|text|key|shot|dump|overlay|policy> [...]
+       omalauncher ui <open-uri|tap|swipe|text|key|shot|dump|overlay|awake|policy> [...]
                                   direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
@@ -217,20 +217,30 @@ case $1 in
   link) [ $# -ge 3 ] || usage ;;
   *) usage ;;
 esac
-if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != policy ]; then
+if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ]; then
   if ! command -v android-su >/dev/null 2>&1; then
     echo "omalauncher: ui requires KernelSU root (android-su)" >&2
     exit 3
   fi
   ui_sub=$2
   shift 2
+  ui_self() {
+    if [ -x "$0" ]; then "$0" "$@" 2>/dev/null; else bash "$0" "$@" 2>/dev/null; fi || true
+  }
+  ui_policy=$(ui_self ui policy)
+  if printf '%s' "$ui_policy" | grep -qE '"keepScreenOn"[[:space:]]*:[[:space:]]*true'; then
+    ui_self ui awake pulse >/dev/null
+  fi
   ui_shell_quote() {
     printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
   }
   ui_window_info() {
     local dump focus pkg secure=0
-    dump=$(android-su -c "dumpsys window windows 2>/dev/null || dumpsys window" | tr -d '\r')
-    focus=$(printf '%s\n' "$dump" | awk '/mCurrentFocus=/{print; exit}')
+    dump=$(android-su -c "dumpsys window" | tr -d '\r')
+    focus=$(printf '%s\n' "$dump" | awk '/mCurrentFocus=Window\{/{print; exit}')
+    if [ -z "$focus" ]; then
+      focus=$(printf '%s\n' "$dump" | awk '/mFocusedApp=ActivityRecord\{/{print; exit}')
+    fi
     pkg=$(printf '%s\n' "$focus" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
     if [ -n "$pkg" ]; then
       if printf '%s\n' "$dump" | awk -v pkg="$pkg" '
@@ -326,8 +336,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != policy ]; then
       mkdir -p "$(dirname "$ui_out")"
       ui_window_info
       if [ "$UI_SECURE" -eq 1 ]; then
-        pol=$(if [ -x "$0" ]; then "$0" ui policy 2>/dev/null; else bash "$0" ui policy 2>/dev/null; fi || true)
-        if ! printf '%s' "$pol" | grep -qE '"allowSecureCapture"[[:space:]]*:[[:space:]]*true'; then
+        if ! printf '%s' "$ui_policy" | grep -qE '"allowSecureCapture"[[:space:]]*:[[:space:]]*true'; then
           printf 'status=secure_permission_required focus=%s fallback=ask_user\n' "$UI_PKG"
           exit 3
         fi
@@ -363,7 +372,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != policy ]; then
       mkdir -p "$(dirname "$ui_out")"
       rm -f "$ui_out"
       ui_window_info
-      log=$(android-su -c "rm -f '$host_xml'; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
+      log=$(android-su -c "rm -f '$host_xml'; ss_pid=\$(pidof system_server | awk '{print \$1}'); if [ -n \"\$ss_pid\" ] && [ -r \"/proc/\$ss_pid/environ\" ]; then eval \"\$(tr '\\0' '\\n' < \"/proc/\$ss_pid/environ\" | grep -E '^(BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH|ANDROID_ART_ROOT|ANDROID_I18N_ROOT|ANDROID_TZDATA_ROOT)=' | sed 's/^/export /')\"; fi; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
       rc=$?
       if ! android-su -c "[ -s '$host_xml' ]"; then
         android-su -c "rm -f '$host_xml'" >/dev/null 2>&1 || true

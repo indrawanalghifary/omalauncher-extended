@@ -303,4 +303,8 @@
     <string name="terminal_sessions">نشست‌ها</string>
     <string name="terminal_new_session">نشست جدید</string>
     <string name="terminal_close_session">بستن نشست</string>
+    <string name="linux_secure_capture_on">ضبط امن: روشن</string>
+    <string name="linux_secure_capture_off">ضبط امن: خاموش</string>
+    <string name="linux_ui_keep_screen_on">صفحه ui روشن: بله</string>
+    <string name="linux_ui_keep_screen_off">صفحه ui روشن: خیر</string>
 </resources>

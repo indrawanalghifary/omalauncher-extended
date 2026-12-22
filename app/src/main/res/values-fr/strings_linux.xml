@@ -253,4 +253,8 @@
     <string name="terminal_sessions">sessions</string>
     <string name="terminal_new_session">nouvelle session</string>
     <string name="terminal_close_session">fermer la session</string>
+    <string name="linux_secure_capture_on">capture sécurisée : oui</string>
+    <string name="linux_secure_capture_off">capture sécurisée : non</string>
+    <string name="linux_ui_keep_screen_on">écran ui actif : oui</string>
+    <string name="linux_ui_keep_screen_off">écran ui actif : non</string>
 </resources>
