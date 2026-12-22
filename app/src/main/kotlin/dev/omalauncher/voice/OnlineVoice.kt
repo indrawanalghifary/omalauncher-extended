@@ -11,7 +11,7 @@ import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -95,10 +95,13 @@ object OnlineVoiceStore {
     private const val KEY_TTS_MODEL = "tts_model"
     private const val KEY_TTS_VOICE = "tts_voice"
 
-    private var loaded: OnlineVoiceConfig? by mutableStateOf(null)
+    @Volatile
+    private var cached: OnlineVoiceConfig? = null
+
+    private var version by mutableIntStateOf(0)
 
     fun get(context: Context): OnlineVoiceConfig {
-        loaded?.let { return it }
+        if (version >= 0) cached?.let { return it }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return OnlineVoiceConfig(
             sttMode = SttMode.fromId(prefs.getString(KEY_STT_MODE, null)),
@@ -108,7 +111,7 @@ object OnlineVoiceStore {
             sttModel = prefs.getString(KEY_STT_MODEL, OnlineVoiceConfig.DEFAULT_STT_MODEL).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_STT_MODEL },
             ttsModel = prefs.getString(KEY_TTS_MODEL, OnlineVoiceConfig.DEFAULT_TTS_MODEL).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_MODEL },
             ttsVoice = prefs.getString(KEY_TTS_VOICE, OnlineVoiceConfig.DEFAULT_TTS_VOICE).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_VOICE },
-        ).also { loaded = it }
+        ).also { cached = it }
     }
 
     fun update(
@@ -116,7 +119,8 @@ object OnlineVoiceStore {
         transform: (OnlineVoiceConfig) -> OnlineVoiceConfig,
     ): OnlineVoiceConfig {
         val next = transform(get(context))
-        loaded = next
+        cached = next
+        version++
         context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()
