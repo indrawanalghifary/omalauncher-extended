@@ -137,7 +137,7 @@ object VoiceOverlay {
     fun canShow(context: Context): Boolean =
         context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context)
 
-    fun setHidden(hidden: Boolean) {
+    fun setOverlayHidden(hidden: Boolean) {
         isHidden = hidden
         rootView?.visibility = if (hidden) View.GONE else View.VISIBLE
     }

@@ -648,11 +648,11 @@ class PhoneBridge(
             "overlay" ->
                 when (args.getOrNull(1)?.lowercase()) {
                     "hide" -> {
-                        withContext(Dispatchers.Main) { VoiceOverlay.setHidden(true) }
+                        withContext(Dispatchers.Main) { VoiceOverlay.setOverlayHidden(true) }
                         Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     }
                     "show" -> {
-                        withContext(Dispatchers.Main) { VoiceOverlay.setHidden(false) }
+                        withContext(Dispatchers.Main) { VoiceOverlay.setOverlayHidden(false) }
                         Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     }
                     null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
