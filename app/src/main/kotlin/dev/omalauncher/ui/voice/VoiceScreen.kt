@@ -211,6 +211,7 @@ fun VoiceScreen(
     var viewing by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
+    var showHistory by remember { mutableStateOf(false) }
     var showSteps by remember { mutableStateOf(false) }
     val draft = rememberTextFieldState()
     var attaching by remember { mutableStateOf(false) }
@@ -374,33 +375,10 @@ fun VoiceScreen(
                         )
                     }
                 }
-                if (ready) Chip((if (session.approveAll) "● " else "○ ") + stringResource(R.string.voice_allow_all), if (session.approveAll) yellow else Palette.muted) { session.approveEverything(!session.approveAll) }
-                if (ready && !session.busy) {
-                    if (session.transcript.isNotEmpty()) {
-                        TopIcon(Icons.Plus, stringResource(R.string.voice_new)) {
-                            speaker.stop()
-                            session.startOver()
-                        }
-                    } else if (session.canResume) {
-                        Chip(stringResource(R.string.voice_resume), Palette.accent) {
-                            speech.cancel()
-                            session.resume()
-                        }
-                    }
-                }
-                if (ready && context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW)) {
-                    Chip(stringResource(R.string.voice_overlay), if (VoiceOverlay.isShowing) Palette.accent else Palette.muted) {
-                        if (Settings.canDrawOverlays(context)) {
-                            speech.cancel()
-                            if (VoiceOverlay.show(context, runtime)) onExit()
-                        } else {
-                            val intent =
-                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            runCatching { context.startActivity(intent) }.onFailure {
-                                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        }
+                if (ready && !session.busy && session.transcript.isNotEmpty()) {
+                    TopIcon(Icons.Plus, stringResource(R.string.voice_new)) {
+                        speaker.stop()
+                        session.startOver()
                     }
                 }
                 if (ready) {
@@ -408,6 +386,45 @@ fun VoiceScreen(
                         // Listening while samples play would hear them.
                         speech.cancel()
                         tuning = true
+                    }
+                }
+            }
+            if (ready) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Chip((if (session.approveAll) "● " else "○ ") + stringResource(R.string.voice_allow_all), if (session.approveAll) yellow else Palette.muted) { session.approveEverything(!session.approveAll) }
+                    if (!session.busy && session.transcript.isEmpty() && session.canResume) {
+                        Chip(stringResource(R.string.voice_resume), Palette.accent) {
+                            speech.cancel()
+                            session.resume()
+                        }
+                    }
+                    if (!session.busy && session.history.isNotEmpty()) {
+                        Chip(stringResource(R.string.voice_history), Palette.muted) {
+                            speech.cancel()
+                            showHistory = true
+                        }
+                    }
+                    if (context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW)) {
+                        Chip(stringResource(R.string.voice_overlay), if (VoiceOverlay.isShowing) Palette.accent else Palette.muted) {
+                            if (Settings.canDrawOverlays(context)) {
+                                speech.cancel()
+                                if (VoiceOverlay.show(context, runtime)) onExit()
+                            } else {
+                                val intent =
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { context.startActivity(intent) }.onFailure {
+                                    context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -618,7 +635,14 @@ fun VoiceScreen(
                         BasicText(a.label, style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Item))
                     }
                     for (choice in choices) Row { Answer(choice, Palette.accent) { session.ask(choice) } }
-                    Row { Answer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(a.id, null) } }
+                    if (choices.isEmpty() && !typing) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Answer(stringResource(R.string.voice_type), Palette.accent, filled = true) { switchTyping() }
+                            Answer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(a.id, null) }
+                        }
+                    } else {
+                        Row { Answer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(a.id, null) } }
+                    }
                     BasicText(stringResource(if (typing) R.string.voice_or_type_answer else R.string.voice_or_say_answer), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
                 }
                 return@AnimatedVisibility
@@ -647,6 +671,110 @@ fun VoiceScreen(
             VoiceSettings(session, speaker) {
                 tuning = false
                 speaker.stop()
+            }
+        }
+        if (showHistory) {
+            VoiceHistorySheet(
+                session = session,
+                onSelect = { saved ->
+                    showHistory = false
+                    speaker.stop()
+                    session.resumeSession(saved)
+                },
+                onDelete = { saved -> session.deleteHistory(saved) },
+                onDismiss = { showHistory = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceHistorySheet(
+    session: VoiceSession,
+    onSelect: (VoiceSession.SavedSession) -> Unit,
+    onDelete: (VoiceSession.SavedSession) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val entries = session.history.toList()
+    val formatter = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.background.copy(alpha = 0.7f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ).padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = CONVERSATION)
+                .heightIn(max = 480.dp)
+                .card(12.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    stringResource(R.string.voice_history),
+                    Modifier.weight(1f),
+                    style = Mono.copy(color = Palette.accent, fontSize = TextSize.Item),
+                )
+                TopIcon(Icons.Close, stringResource(R.string.voice_overlay_close), onDismiss)
+            }
+            if (session.agent?.bin == "kiro-cli") {
+                BasicText(
+                    stringResource(R.string.voice_history_kiro_note),
+                    style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                )
+            }
+            if (entries.isEmpty()) {
+                BasicText(
+                    stringResource(R.string.voice_history_empty),
+                    style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(entries, key = { it.id }) { item ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(LauncherStyle.shape(8.dp))
+                                .background(Palette.background)
+                                .clickable { onSelect(item) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                BasicText(
+                                    item.title,
+                                    style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (item.at > 0) {
+                                    BasicText(
+                                        formatter.format(java.util.Date(item.at)),
+                                        style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            TopIcon(Icons.Close, stringResource(R.string.voice_detach)) { onDelete(item) }
+                        }
+                    }
+                }
             }
         }
     }

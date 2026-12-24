@@ -73,6 +73,8 @@ class KernelSuTest {
         assertTrue(enterChroot.contains("/proc/self/attr/current"))
         assertTrue(enterChroot.contains(".local/share/pki"))
         assertTrue(enterChroot.contains("ensure_root_home_perms"))
+        assertTrue(enterChroot.contains("voice-images"))
+        assertTrue(enterChroot.contains("omalauncher-uid-fixed-v8"))
         assertTrue(enterChroot.contains("chown \"\$owner_uid:\$owner_uid\" \"\$ROOTFS/root\""))
         assertTrue(enterChroot.contains("verify_private_mount_ns"))
         assertTrue(enterChroot.contains("ns-holder.info"))

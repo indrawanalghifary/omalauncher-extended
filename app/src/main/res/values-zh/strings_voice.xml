@@ -136,4 +136,16 @@
     <string name="voice_overlay_close">关闭</string>
     <string name="voice_overlay_channel">悬浮语音</string>
     <string name="voice_overlay_running">悬浮语音运行中</string>
+    <string name="voice_history">历史记录</string>
+    <string name="voice_history_empty">暂无保存的对话</string>
+    <string name="voice_history_untitled">对话</string>
+    <string name="voice_history_kiro_note">kiro 恢复时会开启新会话</string>
+    <string name="voice_say_progress_checking">仍在检查中。</string>
+    <string name="voice_say_progress_deeper">正在进一步查看。</string>
+    <string name="voice_say_progress_verifying">正在再次确认细节。</string>
+    <string name="voice_say_progress_running">命令仍在运行。</string>
+    <string name="voice_say_progress_reading">仍在阅读中。</string>
+    <string name="voice_say_progress_editing">正在进行修改。</string>
+    <string name="voice_say_progress_searching">正在进一步搜索。</string>
+    <string name="voice_say_progress_web">正在网上查询。</string>
 </resources>

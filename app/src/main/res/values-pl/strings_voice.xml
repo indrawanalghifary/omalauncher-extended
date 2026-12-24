@@ -181,4 +181,16 @@
     <string name="voice_overlay_close">zamknij</string>
     <string name="voice_overlay_channel">Pływający głos</string>
     <string name="voice_overlay_running">Pływający głos aktywny</string>
+    <string name="voice_history">historia</string>
+    <string name="voice_history_empty">brak zapisanych rozmów</string>
+    <string name="voice_history_untitled">rozmowa</string>
+    <string name="voice_history_kiro_note">kiro uruchamia nową sesję po wznowieniu</string>
+    <string name="voice_say_progress_checking">Wciąż to sprawdzam.</string>
+    <string name="voice_say_progress_deeper">Przyglądam się temu bliżej.</string>
+    <string name="voice_say_progress_verifying">Upewniam się co do szczegółów.</string>
+    <string name="voice_say_progress_running">Polecenie wciąż działa.</string>
+    <string name="voice_say_progress_reading">Wciąż to czytam.</string>
+    <string name="voice_say_progress_editing">Wprowadzam zmiany.</string>
+    <string name="voice_say_progress_searching">Szukam dalej.</string>
+    <string name="voice_say_progress_web">Sprawdzam w sieci.</string>
 </resources>

@@ -136,4 +136,16 @@
     <string name="voice_overlay_close">閉じる</string>
     <string name="voice_overlay_channel">フローティング音声</string>
     <string name="voice_overlay_running">フローティング音声が有効</string>
+    <string name="voice_history">履歴</string>
+    <string name="voice_history_empty">保存された会話はまだありません</string>
+    <string name="voice_history_untitled">会話</string>
+    <string name="voice_history_kiro_note">kiroは再開時に新しいセッションを開始します</string>
+    <string name="voice_say_progress_checking">まだ確認しています。</string>
+    <string name="voice_say_progress_deeper">もう少し詳しく調べています。</string>
+    <string name="voice_say_progress_verifying">内容を再確認しています。</string>
+    <string name="voice_say_progress_running">コマンドを実行中です。</string>
+    <string name="voice_say_progress_reading">まだ読み込んでいます。</string>
+    <string name="voice_say_progress_editing">変更を加えています。</string>
+    <string name="voice_say_progress_searching">さらに検索しています。</string>
+    <string name="voice_say_progress_web">ウェブを確認しています。</string>
 </resources>

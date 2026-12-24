@@ -138,4 +138,16 @@
     <string name="voice_overlay_close">fermer</string>
     <string name="voice_overlay_channel">Voix flottante</string>
     <string name="voice_overlay_running">Voix flottante active</string>
+    <string name="voice_history">historique</string>
+    <string name="voice_history_empty">aucune conversation enregistrée</string>
+    <string name="voice_history_untitled">conversation</string>
+    <string name="voice_history_kiro_note">kiro démarre une nouvelle session à la reprise</string>
+    <string name="voice_say_progress_checking">Je vérifie encore.</string>
+    <string name="voice_say_progress_deeper">Je regarde plus en détail.</string>
+    <string name="voice_say_progress_verifying">Je revérifie les détails.</string>
+    <string name="voice_say_progress_running">La commande est toujours en cours.</string>
+    <string name="voice_say_progress_reading">Je parcours encore tout ça.</string>
+    <string name="voice_say_progress_editing">Je fais les modifications.</string>
+    <string name="voice_say_progress_searching">Je cherche plus loin.</string>
+    <string name="voice_say_progress_web">Je vérifie sur le web.</string>
 </resources>

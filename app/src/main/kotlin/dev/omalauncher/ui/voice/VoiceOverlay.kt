@@ -809,8 +809,16 @@ private fun VoiceOverlayContent(
                             OverlayAnswer(choice, Palette.accent) { session.ask(choice) }
                         }
                     }
-                    Row {
-                        OverlayAnswer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(approval.id, null) }
+                    if (choices.isEmpty()) {
+                        BasicText(stringResource(R.string.voice_your_answer), style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OverlayAnswer(stringResource(R.string.voice_type), Palette.accent, filled = true) { typing = true }
+                            OverlayAnswer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(approval.id, null) }
+                        }
+                    } else {
+                        Row {
+                            OverlayAnswer(stringResource(R.string.voice_skip), Palette.muted) { session.reply(approval.id, null) }
+                        }
                     }
                 } else {
                     val showDetail = approval.detail.isNotEmpty() && approval.detail != approval.label

@@ -745,6 +745,19 @@ ensure_root_home_perms() {
       chown "$owner_uid:$owner_uid" "$ROOTFS/root/.config/mise/config.toml" 2>/dev/null || true
       [ -n "$app_ctx" ] && chcon -h "$app_ctx" "$ROOTFS/root/.config/mise/config.toml" 2>/dev/null || true
     fi
+    mkdir -p "$ROOTFS/root/.cache/omalauncher/voice-images" 2>/dev/null || true
+    if [ -d "$ROOTFS/root/.cache" ] && [ ! -L "$ROOTFS/root/.cache" ]; then
+      if [ -x "$ROOTFS/usr/bin/setfacl" ]; then
+        "$CHROOT_BIN" "$ROOTFS" /usr/bin/setfacl -m "u:${owner_uid}:rx" /root/.cache 2>/dev/null || true
+      fi
+      for vdir in "$ROOTFS/root/.cache/omalauncher" "$ROOTFS/root/.cache/omalauncher/voice-images"; do
+        if [ -d "$vdir" ] && [ ! -L "$vdir" ]; then
+          chown "$owner_uid:$owner_uid" "$vdir" 2>/dev/null || true
+          chmod 770 "$vdir" 2>/dev/null || true
+          [ -n "$app_ctx" ] && chcon -h "$app_ctx" "$vdir" 2>/dev/null || true
+        fi
+      done
+    fi
   fi
   chmod 700 "$ROOTFS/root" 2>/dev/null || true
   [ -n "$app_ctx" ] && chcon -h "$app_ctx" "$ROOTFS/root" 2>/dev/null || true
@@ -1450,7 +1463,7 @@ if [ "${OMALAUNCHER_RUN_AS_ALARM:-0}" = "1" ]; then
   GUEST_XDG_RUNTIME_DIR="/run/user/$ALARM_UID"
   ALARM_RUN="$ROOTFS$GUEST_XDG_RUNTIME_DIR"
   ALARM_STAMP="$ROOTFS/dev/.omalauncher-alarm-ready"
-  if [ -r "$ALARM_STAMP" ] && [ -d "$ALARM_RUN" ] && [ -e "$ROOTFS/dev/.omalauncher-uid-fixed-v7" ]; then
+  if [ -r "$ALARM_STAMP" ] && [ -d "$ALARM_RUN" ] && [ -e "$ROOTFS/dev/.omalauncher-uid-fixed-v8" ]; then
     IFS= read -r _saved_groups <"$ALARM_STAMP" 2>/dev/null || _saved_groups=""
     [ -n "$_saved_groups" ] && ALARM_GROUPS=$_saved_groups
     need_sock_acl=0
@@ -1536,7 +1549,7 @@ if [ "${OMALAUNCHER_RUN_AS_ALARM:-0}" = "1" ]; then
         done
       ' _ "$ALARM_UID" 2>/dev/null || true
     fi
-    if [ ! -e "$ROOTFS/dev/.omalauncher-uid-fixed-v7" ]; then
+    if [ ! -e "$ROOTFS/dev/.omalauncher-uid-fixed-v8" ]; then
       ensure_chrome_sandbox
       ensure_root_home_perms
       for d in "$ROOTFS/home/alarm" "$ROOTFS/home/alarm/.config" "$ROOTFS/home/alarm/.local" "$ROOTFS/home/alarm/.local/share" "$ROOTFS/home/alarm/.local/share/pki" "$ROOTFS/home/alarm/.cache" "$ROOTFS/home/alarm/Downloads"; do
@@ -1562,7 +1575,7 @@ if [ "${OMALAUNCHER_RUN_AS_ALARM:-0}" = "1" ]; then
           done
         ' _ "$ALARM_UID" "$ALARM_GID" "$APP_GID" 2>/dev/null || true
       fi
-      : >"$ROOTFS/dev/.omalauncher-uid-fixed-v7" 2>/dev/null || true
+      : >"$ROOTFS/dev/.omalauncher-uid-fixed-v8" 2>/dev/null || true
     fi
     printf '%s\n' "$ALARM_GROUPS" >"$ALARM_STAMP" 2>/dev/null || true
   fi

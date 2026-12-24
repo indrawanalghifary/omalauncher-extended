@@ -137,4 +137,16 @@
     <string name="voice_overlay_close">schließen</string>
     <string name="voice_overlay_channel">Schwebende Sprache</string>
     <string name="voice_overlay_running">Schwebende Sprache aktiv</string>
+    <string name="voice_history">verlauf</string>
+    <string name="voice_history_empty">noch keine gespeicherten gespräche</string>
+    <string name="voice_history_untitled">gespräch</string>
+    <string name="voice_history_kiro_note">kiro startet beim fortsetzen eine neue sitzung</string>
+    <string name="voice_say_progress_checking">Ich prüfe das noch.</string>
+    <string name="voice_say_progress_deeper">Ich schaue mir das genauer an.</string>
+    <string name="voice_say_progress_verifying">Ich prüfe die details noch mal.</string>
+    <string name="voice_say_progress_running">Der befehl läuft noch.</string>
+    <string name="voice_say_progress_reading">Ich lese mich da noch durch.</string>
+    <string name="voice_say_progress_editing">Ich nehme die änderungen vor.</string>
+    <string name="voice_say_progress_searching">Ich suche weiter.</string>
+    <string name="voice_say_progress_web">Ich schaue im web nach.</string>
 </resources>

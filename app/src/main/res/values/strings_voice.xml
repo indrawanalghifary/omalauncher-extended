@@ -179,4 +179,16 @@
     <string name="voice_overlay_close">close</string>
     <string name="voice_overlay_channel">Floating voice</string>
     <string name="voice_overlay_running">Floating voice active</string>
+    <string name="voice_history">history</string>
+    <string name="voice_history_empty">no saved conversations yet</string>
+    <string name="voice_history_untitled">conversation</string>
+    <string name="voice_history_kiro_note">kiro starts a new session when resumed</string>
+    <string name="voice_say_progress_checking">Still checking on that.</string>
+    <string name="voice_say_progress_deeper">Looking a bit closer.</string>
+    <string name="voice_say_progress_verifying">Double-checking the details.</string>
+    <string name="voice_say_progress_running">Still running that command.</string>
+    <string name="voice_say_progress_reading">Still reading through it.</string>
+    <string name="voice_say_progress_editing">Making those changes now.</string>
+    <string name="voice_say_progress_searching">Searching further.</string>
+    <string name="voice_say_progress_web">Checking the web for that.</string>
 </resources>

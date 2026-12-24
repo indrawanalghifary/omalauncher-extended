@@ -137,4 +137,16 @@
     <string name="voice_overlay_close">kapat</string>
     <string name="voice_overlay_channel">Yüzen ses</string>
     <string name="voice_overlay_running">Yüzen ses etkin</string>
+    <string name="voice_history">geçmiş</string>
+    <string name="voice_history_empty">henüz kayıtlı sohbet yok</string>
+    <string name="voice_history_untitled">sohbet</string>
+    <string name="voice_history_kiro_note">kiro devam ederken yeni bir oturum başlatır</string>
+    <string name="voice_say_progress_checking">Hâlâ kontrol ediyorum.</string>
+    <string name="voice_say_progress_deeper">Biraz daha yakından bakıyorum.</string>
+    <string name="voice_say_progress_verifying">Ayrıntıları tekrar kontrol ediyorum.</string>
+    <string name="voice_say_progress_running">Komut hâlâ çalışıyor.</string>
+    <string name="voice_say_progress_reading">Hâlâ okuyorum.</string>
+    <string name="voice_say_progress_editing">Değişiklikleri yapıyorum.</string>
+    <string name="voice_say_progress_searching">Daha fazla arıyorum.</string>
+    <string name="voice_say_progress_web">Web üzerinde kontrol ediyorum.</string>
 </resources>

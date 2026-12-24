@@ -136,4 +136,16 @@
     <string name="voice_overlay_close">tutup</string>
     <string name="voice_overlay_channel">Suara mengambang</string>
     <string name="voice_overlay_running">Suara mengambang aktif</string>
+    <string name="voice_history">riwayat</string>
+    <string name="voice_history_empty">belum ada percakapan tersimpan</string>
+    <string name="voice_history_untitled">percakapan</string>
+    <string name="voice_history_kiro_note">kiro memulai sesi baru saat dilanjutkan</string>
+    <string name="voice_say_progress_checking">Masih saya periksa.</string>
+    <string name="voice_say_progress_deeper">Saya sedang menelusuri lebih jauh.</string>
+    <string name="voice_say_progress_verifying">Saya sedang memastikan kembali.</string>
+    <string name="voice_say_progress_running">Perintahnya masih berjalan.</string>
+    <string name="voice_say_progress_reading">Saya masih membacanya.</string>
+    <string name="voice_say_progress_editing">Saya sedang menerapkan perubahannya.</string>
+    <string name="voice_say_progress_searching">Saya sedang mencari lebih lanjut.</string>
+    <string name="voice_say_progress_web">Saya sedang memeriksa di web.</string>
 </resources>

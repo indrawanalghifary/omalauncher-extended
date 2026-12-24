@@ -139,4 +139,16 @@
     <string name="voice_overlay_close">закрити</string>
     <string name="voice_overlay_channel">Плаваючий голос</string>
     <string name="voice_overlay_running">Плаваючий голос активний</string>
+    <string name="voice_history">історія</string>
+    <string name="voice_history_empty">збережених розмов поки немає</string>
+    <string name="voice_history_untitled">розмова</string>
+    <string name="voice_history_kiro_note">kiro запускає нову сесію під час продовження</string>
+    <string name="voice_say_progress_checking">Ще перевіряю.</string>
+    <string name="voice_say_progress_deeper">Вивчаю детальніше.</string>
+    <string name="voice_say_progress_verifying">Переперевіряю деталі.</string>
+    <string name="voice_say_progress_running">Команда ще виконується.</string>
+    <string name="voice_say_progress_reading">Ще читаю вміст.</string>
+    <string name="voice_say_progress_editing">Вношу зміни.</string>
+    <string name="voice_say_progress_searching">Шукаю далі.</string>
+    <string name="voice_say_progress_web">Перевіряю в мережі.</string>
 </resources>

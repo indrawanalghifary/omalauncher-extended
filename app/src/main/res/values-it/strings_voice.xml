@@ -138,4 +138,16 @@
     <string name="voice_overlay_close">chiudi</string>
     <string name="voice_overlay_channel">Voce flottante</string>
     <string name="voice_overlay_running">Voce flottante attiva</string>
+    <string name="voice_history">cronologia</string>
+    <string name="voice_history_empty">nessuna conversazione salvata</string>
+    <string name="voice_history_untitled">conversazione</string>
+    <string name="voice_history_kiro_note">kiro avvia una nuova sessione alla ripresa</string>
+    <string name="voice_say_progress_checking">Sto ancora controllando.</string>
+    <string name="voice_say_progress_deeper">Sto guardando più a fondo.</string>
+    <string name="voice_say_progress_verifying">Sto ricontrollando i dettagli.</string>
+    <string name="voice_say_progress_running">Il comando è ancora in esecuzione.</string>
+    <string name="voice_say_progress_reading">Sto ancora leggendo.</string>
+    <string name="voice_say_progress_editing">Sto applicando le modifiche.</string>
+    <string name="voice_say_progress_searching">Sto cercando ancora.</string>
+    <string name="voice_say_progress_web">Sto controllando sul web.</string>
 </resources>

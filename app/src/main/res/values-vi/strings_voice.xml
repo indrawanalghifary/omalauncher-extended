@@ -172,4 +172,16 @@
     <string name="voice_overlay_close">đóng</string>
     <string name="voice_overlay_channel">Giọng nói nổi</string>
     <string name="voice_overlay_running">Giọng nói nổi đang hoạt động</string>
+    <string name="voice_history">lịch sử</string>
+    <string name="voice_history_empty">chưa có cuộc trò chuyện nào được lưu</string>
+    <string name="voice_history_untitled">cuộc trò chuyện</string>
+    <string name="voice_history_kiro_note">kiro sẽ bắt đầu phiên mới khi tiếp tục</string>
+    <string name="voice_say_progress_checking">Tôi vẫn đang kiểm tra.</string>
+    <string name="voice_say_progress_deeper">Tôi đang xem kỹ hơn.</string>
+    <string name="voice_say_progress_verifying">Tôi đang xác nhận lại chi tiết.</string>
+    <string name="voice_say_progress_running">Lệnh vẫn đang chạy.</string>
+    <string name="voice_say_progress_reading">Tôi vẫn đang đọc nội dung.</string>
+    <string name="voice_say_progress_editing">Tôi đang áp dụng thay đổi.</string>
+    <string name="voice_say_progress_searching">Tôi đang tìm thêm.</string>
+    <string name="voice_say_progress_web">Tôi đang kiểm tra trên web.</string>
 </resources>

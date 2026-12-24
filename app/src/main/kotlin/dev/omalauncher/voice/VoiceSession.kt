@@ -33,6 +33,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.Reference
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 @MainThread
@@ -66,6 +67,12 @@ class VoiceSession(
     data class About(
         val note: String,
         val prompt: String,
+    )
+
+    data class SavedSession(
+        val id: String,
+        val title: String,
+        val at: Long,
     )
 
     sealed interface Attachment {
@@ -209,6 +216,8 @@ class VoiceSession(
     var canResume by mutableStateOf(false)
         private set
 
+    val history = mutableStateListOf<SavedSession>()
+
     private var anew = false
 
     private var about: About? = null
@@ -235,6 +244,10 @@ class VoiceSession(
 
     private var asked = 0L
     private var heardBack = false
+    private var lastSpokenAt = 0L
+    private var lastToolVerb: Act.Verb? = null
+    private var toolCount = 0
+    private var progressIndex = 0
 
     private var silentNotice: String? = null
     private var restarts = 0
@@ -310,6 +323,16 @@ class VoiceSession(
 
     private fun previousSessionFile(bin: String) = File(dir, "previous-session-$bin.json")
 
+    private fun historyFile(bin: String) = File(dir, "sessions-$bin.json")
+
+    private fun historyTranscriptFile(
+        bin: String,
+        id: String,
+    ): File {
+        val digest = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+        return File(dir, "history-$bin-$digest.json")
+    }
+
     fun opened() {
         screens++
         main.removeCallbacks(idleStop)
@@ -374,6 +397,10 @@ class VoiceSession(
         if (fresh) {
             steps.clear()
             since = System.currentTimeMillis()
+            lastSpokenAt = since
+            lastToolVerb = null
+            toolCount = 0
+            progressIndex = 0
         }
         turns++
         val parts = attached.toList()
@@ -444,6 +471,9 @@ class VoiceSession(
         for (a in approvals.toList()) if (a.choices != null) reply(a.id, null) else answer(a.id, false)
         if (turns > 0) link?.cancel()
         turns = 0
+        lastToolVerb = null
+        toolCount = 0
+        progressIndex = 0
         endReply()
         phase = if (process?.isAlive == true) Phase.Idle else Phase.Off
         scheduleIdleStop()
@@ -534,6 +564,11 @@ class VoiceSession(
     }
 
     fun resume() {
+        val target = history.firstOrNull()
+        if (target != null) {
+            resumeSession(target)
+            return
+        }
         val a = agent ?: return
         if (busy || !canResume) return
         runCatching { files.submit {}.get() }
@@ -543,26 +578,49 @@ class VoiceSession(
             canResume = false
             return
         }
+        resumeSession(SavedSession(last, sessionTitle(lines), System.currentTimeMillis()), fallbackLines = lines)
+    }
+
+    fun resumeSession(
+        target: SavedSession,
+        fallbackLines: List<Entry>? = null,
+    ) {
+        val a = agent ?: return
+        if (busy) return
+        if (target.id == session) return
+        runCatching { files.submit {}.get() }
+        val lines =
+            fallbackLines ?: readLines(historyTranscriptFile(a.bin, target.id)).ifEmpty {
+                val prevId = readJson(previousSessionFile(a.bin))?.optString("id")
+                if (prevId == target.id) readLines(previousTranscriptFile(a.bin)) else emptyList()
+            }
         val keep = session?.takeIf { said() }
         about = null
         aboutSent = null
         stopAgent()
-        if (keep != null) {
-            keepPrevious(a, keep, transcript.toList())
-        } else {
-            files.execute {
-                previousSessionFile(a.bin).delete()
-                previousTranscriptFile(a.bin).delete()
-            }
-            canResume = false
-        }
+        if (keep != null) keepPrevious(a, keep, transcript.toList())
         transcript.clear()
         transcript += lines
-        session = last
+        session = target.id
         notice = null
         saveTranscript()
         saveSession()
         start()
+    }
+
+    fun deleteHistory(target: SavedSession) {
+        val a = agent ?: return
+        history.removeAll { it.id == target.id }
+        saveHistory(a.bin)
+        canResume = history.isNotEmpty()
+        files.execute {
+            historyTranscriptFile(a.bin, target.id).delete()
+            val prevId = readJson(previousSessionFile(a.bin))?.optString("id")
+            if (prevId == target.id) {
+                previousSessionFile(a.bin).delete()
+                previousTranscriptFile(a.bin).delete()
+            }
+        }
     }
 
     private fun said() = said(transcript)
@@ -586,10 +644,48 @@ class VoiceSession(
         id: String,
         lines: List<Entry>,
     ) {
+        val at = System.currentTimeMillis()
+        val entry = SavedSession(id, sessionTitle(lines), at)
+        val removed = history.filter { it.id == id }
+        history.removeAll { it.id == id }
+        history.add(0, entry)
+        while (history.size > MAX_HISTORY) {
+            val dropped = history.removeAt(history.lastIndex)
+            files.execute { historyTranscriptFile(a.bin, dropped.id).delete() }
+        }
+        if (removed.isEmpty() || historyTranscriptFile(a.bin, id).exists() || lines.isNotEmpty()) {
+            writeLines(historyTranscriptFile(a.bin, id), lines)
+        }
+        saveHistory(a.bin)
         writeLines(previousTranscriptFile(a.bin), lines)
-        writeFile(previousSessionFile(a.bin), json("id" to id, "at" to System.currentTimeMillis()).toString())
-        canResume = true
+        writeFile(previousSessionFile(a.bin), json("id" to id, "at" to at).toString())
+        canResume = history.isNotEmpty()
     }
+
+    private fun sessionTitle(lines: List<Entry>): String {
+        val first =
+            lines
+                .firstOrNull { it.who == "you" && it.text.isNotBlank() }
+                ?.text
+                ?.replace(Regex("\\s+"), " ")
+                ?.trim()
+                ?.take(60)
+        return if (!first.isNullOrEmpty()) first else str(R.string.voice_history_untitled)
+    }
+
+    private fun saveHistory(bin: String) {
+        val arr = JSONArray(history.map { json("id" to it.id, "title" to it.title, "at" to it.at) })
+        writeFile(historyFile(bin), arr.toString())
+    }
+
+    private fun readHistory(bin: String): List<SavedSession> =
+        runCatching {
+            JSONArray(historyFile(bin).readText()).objects().mapNotNull { o ->
+                val id = o.optString("id").ifEmpty { return@mapNotNull null }
+                val title = o.optString("title").ifEmpty { str(R.string.voice_history_untitled) }
+                SavedSession(id, title, o.optLong("at"))
+            }
+        }.getOrNull().orEmpty()
 
     private fun load(
         to: Agent,
@@ -600,7 +696,17 @@ class VoiceSession(
         always.clear()
         notice = null
         transcript.clear()
-        canResume = previousSessionFile(to.bin).isFile
+        history.clear()
+        history += readHistory(to.bin)
+        val prev = readJson(previousSessionFile(to.bin))
+        val prevId = prev?.optString("id")?.ifEmpty { null }
+        if (prevId != null && history.none { it.id == prevId }) {
+            val prevLines = readLines(previousTranscriptFile(to.bin))
+            history.add(0, SavedSession(prevId, sessionTitle(prevLines), prev.optLong("at")))
+            writeLines(historyTranscriptFile(to.bin, prevId), prevLines)
+            saveHistory(to.bin)
+        }
+        canResume = history.isNotEmpty()
         val last = readJson(sessionFile(to.bin))
         val fresh = last != null && (anyAge || System.currentTimeMillis() - last.optLong("at") < RESUME_MS)
         session = if (fresh) last!!.optString("id").ifEmpty { null } else null
@@ -683,6 +789,9 @@ class VoiceSession(
         speaker.stop()
         approvals.clear()
         turns = 0
+        lastToolVerb = null
+        toolCount = 0
+        progressIndex = 0
         endReply()
         phase = Phase.Off
         files.execute { killTree(p) }
@@ -746,6 +855,7 @@ class VoiceSession(
                 }
                 is LinkEvent.Text -> {
                     heardBack = true
+                    if (e.text.isNotBlank()) lastSpokenAt = System.currentTimeMillis()
                     var d = e.text
                     if (afterTool && reply.isNotEmpty() && !reply.last().isWhitespace()) d = " " + d.trimStart()
                     afterTool = false
@@ -762,6 +872,8 @@ class VoiceSession(
                     if (phase != Phase.Approval) phase = Phase.Working
                 }
                 is LinkEvent.Step -> {
+                    lastToolVerb = e.act.verb
+                    toolCount++
                     steps += (if (e.sub) "  " else "") + shown(e.act)
                     while (steps.size > 50) steps.removeAt(0)
                     for (path in e.images) keepImage(path)
@@ -809,6 +921,9 @@ class VoiceSession(
                         notice = str(R.string.voice_nothing_to_say, name)
                     }
                     if (turns == 0) {
+                        lastToolVerb = null
+                        toolCount = 0
+                        progressIndex = 0
                         settle()
                         scheduleIdleStop()
                     }
@@ -828,9 +943,35 @@ class VoiceSession(
     }
 
     private fun announce(a: Approval) {
+        lastSpokenAt = System.currentTimeMillis()
         if (a.choices == null) return say(spoken(R.string.voice_say_wants, name, said(a.act, aloud = true)))
         say(a.label)
         if (a.choices.isNotEmpty()) say(spoken(R.string.voice_say_choices, a.choices.joinToString(", ")))
+    }
+
+    private fun sayProgress() {
+        val verbId =
+            when (lastToolVerb) {
+                Act.Verb.Run -> R.string.voice_say_progress_running
+                Act.Verb.Read -> R.string.voice_say_progress_reading
+                Act.Verb.Write, Act.Verb.Edit, Act.Verb.Delete -> R.string.voice_say_progress_editing
+                Act.Verb.Search -> R.string.voice_say_progress_searching
+                Act.Verb.SearchWeb -> R.string.voice_say_progress_web
+                else -> null
+            }
+        val id =
+            if (progressIndex % 2 == 0 && verbId != null) {
+                verbId
+            } else {
+                when (progressIndex % 3) {
+                    0 -> R.string.voice_say_progress_checking
+                    1 -> R.string.voice_say_progress_deeper
+                    else -> R.string.voice_say_progress_verifying
+                }
+            }
+        lastSpokenAt = System.currentTimeMillis()
+        progressIndex++
+        say(spoken(id))
     }
 
     private val name get() = agent?.name ?: str(R.string.voice_the_agent)
@@ -914,6 +1055,10 @@ class VoiceSession(
                     settle()
                 }
                 // Nothing at all since the prompt: OpenCode out of its free quota leaves a prompt hanging without a word.
+                if (turns > 0 && !typing && !hushed && approvals.isEmpty() && !speaker.speaking && toolCount > 0) {
+                    val waitMs = if (progressIndex == 0) PROGRESS_FIRST_MS else PROGRESS_REPEAT_MS
+                    if (now - maxOf(lastSpokenAt, asked) >= waitMs) sayProgress()
+                }
                 if (turns > 0 && !heardBack && now - asked > SILENT_MS && notice == null) silent(R.string.voice_no_answer)
                 if (turns > 0 && now - lastEvent > QUIET_MS && notice == null) silent(R.string.voice_quiet)
                 if (process != null) main.postDelayed(this, 1000)
@@ -1052,6 +1197,9 @@ class VoiceSession(
         internal fun said(lines: List<Entry>) = lines.any { it.who == "you" || it.who == "you-image" }
 
         private const val MAX_PICTURES = 30
+        private const val MAX_HISTORY = 30
+        private const val PROGRESS_FIRST_MS = 7_000L
+        private const val PROGRESS_REPEAT_MS = 15_000L
 
         const val DEFAULT_RATE = 1.25f
 

@@ -183,4 +183,16 @@
     <string name="voice_overlay_close">إغلاق</string>
     <string name="voice_overlay_channel">الصوت العائم</string>
     <string name="voice_overlay_running">الصوت العائم نشط</string>
+    <string name="voice_history">السجل</string>
+    <string name="voice_history_empty">لا توجد محادثات محفوظة بعد</string>
+    <string name="voice_history_untitled">محادثة</string>
+    <string name="voice_history_kiro_note">يبدأ kiro جلسة جديدة عند الاستئناف</string>
+    <string name="voice_say_progress_checking">ما زلت أتحقق من ذلك.</string>
+    <string name="voice_say_progress_deeper">أبحث بتعمق أكثر.</string>
+    <string name="voice_say_progress_verifying">أؤكد التفاصيل مرة أخرى.</string>
+    <string name="voice_say_progress_running">ما زال الأمر قيد التنفيذ.</string>
+    <string name="voice_say_progress_reading">ما زلت أقرأ المحتوى.</string>
+    <string name="voice_say_progress_editing">أجري التعديلات الآن.</string>
+    <string name="voice_say_progress_searching">أبحث بشكل أوسع.</string>
+    <string name="voice_say_progress_web">أتحقق من الويب لذلك.</string>
 </resources>

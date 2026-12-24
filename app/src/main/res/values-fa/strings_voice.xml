@@ -179,4 +179,16 @@
     <string name="voice_overlay_close">بستن</string>
     <string name="voice_overlay_channel">صدای شناور</string>
     <string name="voice_overlay_running">صدای شناور فعال است</string>
+    <string name="voice_history">تاریخچه</string>
+    <string name="voice_history_empty">هنوز گفتگوی ذخیره‌شده‌ای نیست</string>
+    <string name="voice_history_untitled">گفتگو</string>
+    <string name="voice_history_kiro_note">kiro هنگام ادامه یک نشست جدید شروع می‌کند</string>
+    <string name="voice_say_progress_checking">هنوز در حال بررسی هستم.</string>
+    <string name="voice_say_progress_deeper">دارم دقیق‌تر نگاه می‌کنم.</string>
+    <string name="voice_say_progress_verifying">در حال اطمینان دوباره از جزئیات هستم.</string>
+    <string name="voice_say_progress_running">دستور هنوز در حال اجراست.</string>
+    <string name="voice_say_progress_reading">هنوز در حال خواندن آن هستم.</string>
+    <string name="voice_say_progress_editing">دارم تغییرات را اعمال می‌کنم.</string>
+    <string name="voice_say_progress_searching">دارم بیشتر جستجو می‌کنم.</string>
+    <string name="voice_say_progress_web">دارم در وب بررسی می‌کنم.</string>
 </resources>
