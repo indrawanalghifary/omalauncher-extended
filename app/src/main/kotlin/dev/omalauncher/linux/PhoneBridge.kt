@@ -454,7 +454,7 @@ class PhoneBridge(
                     ProcessBuilder(cmd).apply {
                         environment().apply {
                             clear()
-                            put("PATH", "/system/bin:/debug_ramdisk:/sbin:/data/adb/ksu/bin")
+                            put("PATH", KernelSu.ROOT_PATH)
                             put("ANDROID_ROOT", "/system")
                             put("ANDROID_DATA", "/data")
                         }

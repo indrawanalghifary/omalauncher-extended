@@ -1142,7 +1142,7 @@ class WidgetEngine(
 
             ## This Linux
 
-            It's Arch Linux ARM inside omalauncher: when KernelSU chroot is enabled (`OMALAUNCHER_ROOT=ksu`), commands run
+            It's Arch Linux ARM inside omalauncher: when root chroot is enabled (KernelSU, Magisk, or APatch; `OMALAUNCHER_ROOT=ksu`), commands run
             in a real root chroot (real mounts/namespaces, `/dev/mali0` PanVK GPU, SELinux MCS preservation, and root-native
             snapshots in Settings > Linux > Snapshots); otherwise it runs under unprivileged proot. Coding agents (`agy`,
             `claude`, `codex`, `opencode`) and explicit `command != null` launches always run as `root` (`HOME=/root`),
@@ -1237,12 +1237,12 @@ class WidgetEngine(
             (JSON; `omalauncher --help` says more), where the launcher was allowed them.
             `omalauncher notify <title> [text]` puts a notification on the phone, to tell the user something they should
             know while away, such as a long task being done; `omalauncher share <file>...` opens Android's share sheet for files, to send them on
-            with an app the user picks. With KernelSU root enabled, `omalauncher root [diag]` reports root/chroot status and diagnostics,
+            with an app the user picks. With root enabled (KernelSU, Magisk, or APatch), `omalauncher root [diag]` reports root/chroot status and diagnostics,
             `android-su` runs commands or an interactive shell in Android's host root (`/data/adb`, `pm`, `cmd`, `am`, `settings`, `dumpsys`, `logcat`, `dmesg`),
             `omalauncher install [--grant] <apk>` installs an Android APK (with `linux.host-bridge-policy` controlling confirmation/uid checks; `--grant` opts into `-g`), `omalauncher uninstall <pkg>` removes a package,
             `omalauncher forcestop <pkg>` stops an app, `omalauncher freeze <pkg>` / `omalauncher unfreeze <pkg>`
             disable or re-enable apps, and `omalauncher toggle <wifi|bluetooth|data|airplane|saver|nfc> [on|off]`
-            switches phone radios and modes directly. `omalauncher ui` automates Android screens directly under KernelSU
+            switches phone radios and modes directly. `omalauncher ui` automates Android screens directly under host
             root (`open-uri <uri>`, `tap <x> <y>`, `swipe <x1> <y1> <x2> <y2> [ms]`, `text <str>`, `key <KEY>`,
             `shot <file> [--width N]`, `ocr <file> [text|find|items] [arg]`, `dump [file]`, `overlay <hide|show|status>`, `awake <on|off|status>`, `policy`): prefer `open-uri` /
             `am start` over `monkey`, and trust `omalauncher ui dump`'s `status=`/`fallback=` lines rather than exit

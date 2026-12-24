@@ -33,7 +33,18 @@ object KernelSu {
     private const val PROBE_MS = 600_000L
     private const val PROBE_FAIL_MS = 10_000L
 
-    private val suCandidates = listOf("/system/bin/su", "/debug_ramdisk/su", "/sbin/su")
+    internal const val ROOT_PATH =
+        "/system/bin:/system/xbin:/debug_ramdisk:/sbin:/data/adb/ksu/bin:/data/adb/magisk:/data/adb/ap/bin"
+
+    private val suCandidates =
+        listOf(
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/debug_ramdisk/su",
+            "/sbin/su",
+            "/data/adb/ksu/bin/su",
+            "/data/adb/ap/bin/su",
+        )
 
     @Volatile private var cachedAvailable: Boolean? = null
 
@@ -174,7 +185,7 @@ object KernelSu {
             try {
                 ProcessBuilder(suCommand(script, mountMaster = mountMaster))
                     .apply {
-                        environment().putIfAbsent("PATH", "/system/bin:/debug_ramdisk:/sbin:/data/adb/ksu/bin")
+                        environment().putIfAbsent("PATH", ROOT_PATH)
                         environment().putIfAbsent("ANDROID_ROOT", "/system")
                         environment().putIfAbsent("ANDROID_DATA", "/data")
                     }

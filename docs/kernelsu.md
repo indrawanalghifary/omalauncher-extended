@@ -1,6 +1,16 @@
-# KernelSU Root Chroot Architecture
+# Root Chroot Architecture (KernelSU, Magisk & APatch)
 
-Omalauncher Extended runs on unrooted Android under PRoot by default. When KernelSU root is granted in KernelSU Manager using the **Default** profile (`su --mount-master`), Linux runs inside a real chroot (`OMALAUNCHER_ROOT=ksu`) managed by [enter_chroot.sh](../app/src/main/assets/enter_chroot.sh) and [Proot.kt](../app/src/main/kotlin/dev/omalauncher/linux/Proot.kt).
+Omalauncher Extended runs on unrooted Android under PRoot by default. When root is granted via **KernelSU**, **Magisk**, or **APatch** (using `su --mount-master`; in KernelSU use the **Default** profile, in Magisk set Mount Namespace Mode to **Global Namespace**), Linux runs inside a real chroot (`OMALAUNCHER_ROOT=ksu`, kept for backward compatibility across all supported `su` managers) managed by [enter_chroot.sh](../app/src/main/assets/enter_chroot.sh) and [Proot.kt](../app/src/main/kotlin/dev/omalauncher/linux/Proot.kt).
+
+## Supported Root Managers
+
+| Manager | `su` binary | Policy patcher | Required manager setting |
+|---|---|---|---|
+| **KernelSU / Next / SukiSU** | `/system/bin/su` or `/data/adb/ksu/bin/su` | `ksud sepolicy patch` | **Default** profile (`su --mount-master`) |
+| **Magisk** | `/system/bin/su`, `/debug_ramdisk/su`, or `/sbin/su` | `magiskpolicy --live` | Mount Namespace Mode: **Global Namespace** |
+| **APatch** | `/system/bin/su` or `/data/adb/ap/bin/su` | `apd sepolicy patch` | Root grant with `--mount-master` |
+
+`KernelSu.ROOT_PATH` and `android-su` include `/data/adb/ksu/bin`, `/data/adb/magisk`, and `/data/adb/ap/bin` so manager tools (`ksud`, `magisk`, `magiskpolicy`, `resetprop`, `apd`) are available directly. Root detection checks only `id -u == 0` and effective capabilities (`CapEff` bits `1`, `18`, and `21`), not a KernelSU-specific daemon.
 
 ## Activation & Private Mount Namespace Lifecycle
 
@@ -11,7 +21,7 @@ Omalauncher Extended runs on unrooted Android under PRoot by default. When Kerne
 * **Core pseudofilesystems & `chroot-state/`:** Mounts private `procfs` at `$ROOTFS/proc`, `sysfs` at `$ROOTFS/sys`, a private `mode=755,nosuid` `tmpfs` at `$ROOTFS/dev` (isolating guest `/dev` from Android host device permissions), `/dev/pts`, and a writable `1777` `512m` `tmpfs` at `$ROOTFS/dev/shm`. Chroot lockfiles (`.chroot-ns.lock`, `.chroot-mount.lock`, `.chroot-storage.lock`, `.chroot-mcs.lock`), `ns-holder.info`, and startup logs (`chroot-err.log`) live inside app-private `0700` `$FILES_DIR/chroot-state/`.
 * **Storage exposure (`linux.storage-mode`):** Controls what is bind-mounted at `/sdcard` inside the private namespace: `"shared"` (default, bind-mounts only `/data/media/0/Omalauncher` / `/sdcard/Omalauncher`), `"ro"` (full Android internal storage remounted `remount,ro,bind` via Arch `mount` and verified read-only in `/proc/self/mountinfo` or unmounted fail-closed), `"rw"` (full Android internal storage read-write), or `"off"` (nothing mounted; `/sdcard` stays an empty stub). Existing installs upgrading to `"shared"` that expect full `/sdcard` access can set `linux.storage-mode = "ro"` or `"rw"` in `style.toml` or **Settings › Linux › KernelSU**.
 * **Teardown order (`unmountAllUnder` / `ksuUnmountAll`):** Stopping Linux discovers all processes in the holder's private mount namespace (plus any `/proc/<pid>/{root,cwd}` under `$ROOTFS`), sends `SIGTERM`/`SIGKILL` (including the holder so the kernel destroys the private namespace automatically), cleans `ns-holder.info`, runs a legacy deepest-first PID 1 unmount pass only for pre-upgrade leftovers, and verifies zero PID 1 mounts and zero lingering namespace processes.
-* **SELinux MCS & Wayland policy:** On Android versions enforcing `app_data_file` MCS categories, `enter_chroot.sh` aligns root-owned chroot files to the app's SELinux context once per boot and installs a minimal 3-rule Wayland policy (stamped `/dev/.omalauncher-wl-sepolicy-v3`: `tmpfs file { read write getattr map }`, `ksu fd use`, `ksu fifo_file { read write getattr }`) so `untrusted_app` and root/alarm chroot processes share Wayland SHM and sockets cleanly.
+* **SELinux MCS & Wayland policy:** On Android versions enforcing `app_data_file` MCS categories, `enter_chroot.sh` aligns root-owned chroot files to the app's SELinux context once per boot and installs Wayland SELinux rules individually (stamped `/dev/.omalauncher-wl-sepolicy-v4`: `tmpfs file { read write getattr map }` plus `fd use` and `fifo_file { read write getattr }` for `ksu`, `magisk`, `apatch`, and the active `/proc/self/attr/current` domain) via `ksud`, `apd`, or `magiskpolicy` so `untrusted_app` and root/alarm chroot processes share Wayland SHM and sockets cleanly on any supported root manager.
 
 ## Exposed Hardware Nodes
 

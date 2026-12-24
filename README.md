@@ -2,15 +2,15 @@
 
 A fork of [SimonSchubert/omalauncher](https://github.com/SimonSchubert/omalauncher) — an Android home launcher with a built-in Arch Linux environment.
 
-Extended adds native Android widgets, a Sway desktop mode for HDMI and on-phone use, global Spotlight search, expanded home customization, backups, hardware-keyboard Gboard integration, a Files manager, and an optional KernelSU root chroot with Mali GPU acceleration, storage access controls, and Linux snapshots.
+Extended adds native Android widgets, a Sway desktop mode for HDMI and on-phone use, global Spotlight search, expanded home customization, backups, hardware-keyboard Gboard integration, a Files manager, and an optional root chroot (KernelSU, Magisk, or APatch) with Mali GPU acceleration, storage access controls, and Linux snapshots.
 
-**[Releases](https://github.com/TRESPSSR/omalauncher-extended/releases)** · **[KernelSU & Chroot](docs/kernelsu.md)** · **[Devices & GPU](docs/devices-and-gpu.md)** · **[Configuration](docs/configuration.md)** · **[Changelog](CHANGELOG.md)**
+**[Releases](https://github.com/TRESPSSR/omalauncher-extended/releases)** · **[Root Chroot (KernelSU / Magisk / APatch)](docs/kernelsu.md)** · **[Devices & GPU](docs/devices-and-gpu.md)** · **[Configuration](docs/configuration.md)** · **[Changelog](CHANGELOG.md)**
 
 ---
 
 ## What It Does
 
-Everything under **Launcher & Desktop** works on stock, unrooted ARM64 Android using PRoot. The **KernelSU Root Mode** section activates automatically if you grant root in KernelSU Manager.
+Everything under **Launcher & Desktop** works on stock, unrooted ARM64 Android using PRoot. The **Root Mode** section activates automatically if you grant root in KernelSU, Magisk, or APatch.
 
 ### Launcher & Desktop (No Root Required)
 
@@ -24,9 +24,9 @@ Everything under **Launcher & Desktop** works on stock, unrooted ARM64 Android u
 * **Backups & Quick Settings:** Export and restore full `.zip` launcher backups from Settings, and launch **Linux**, **Terminal**, or **Spotlight** from Android Quick Settings tiles.
 * **Coding agents & MCP:** Includes the `omalauncher-mcp` server pre-registered for Claude Code, Codex, OpenCode, and Antigravity (14 tools for widgets, layout, themes, styles, apps, and notifications) with interactive Allow/Deny notifications.
 
-### Optional KernelSU Root Mode
+### Optional Root Mode (KernelSU, Magisk & APatch)
 
-Requires KernelSU (`Default` profile, `su --mount-master`). See [docs/kernelsu.md](docs/kernelsu.md) for architecture and security details.
+Requires KernelSU (`Default` profile), Magisk (**Global Namespace**), or APatch with `su --mount-master`. See [docs/kernelsu.md](docs/kernelsu.md) for architecture and security details.
 
 * **Isolated Arch Linux chroot:** Replaces PRoot with a real root chroot (`OMALAUNCHER_ROOT=ksu`) inside a private Linux mount namespace (keeping Android's global mount table clean for safe app updates and uninstalls), exposing `/dev/kvm`, `/dev/vhost-vsock`, `/dev/fuse`, `/dev/tun`, loop devices, USB OTG, `android-su`, and in-place Linux restarts.
 * **Storage access control (`linux.storage-mode`):** Choose how Android internal storage appears at `/sdcard` in Linux — dedicated shared folder (`"shared"`, default), full storage read-only (`"ro"`), full storage read-write (`"rw"`), or disabled (`"off"`).
@@ -43,9 +43,9 @@ Requires KernelSU (`Default` profile, `su --mount-master`). See [docs/kernelsu.m
 | Setup | Target Devices | Requirements | Notes |
 |---|---|---|---|
 | **Unrooted (PRoot)** | Any ARM64 Android device | Stock Android | All launcher, widget, Spotlight, Files, backup, and desktop mode features work. |
-| **Rooted (KernelSU)** | Any ARM64 Android device | KernelSU (`Default` profile) | Enables isolated chroot, storage modes, snapshots, `alarm` user mode, host CLI, and root gestures. |
-| **Hardware Linux GPU** | Pixel Tensor G1–G4 (Mali) | KernelSU + PanVK ICD | Verified on Pixel 8 Pro (Mali-G715); other Mali Pixels auto-detect with software fallback. |
-| **Other GPUs** | Snapdragon (Adreno), Pixel 10+ (PowerVR), etc. | KernelSU or PRoot | Uses software rendering by default; supports custom Vulkan ICD overrides. |
+| **Rooted (KernelSU / Magisk / APatch)** | Any ARM64 Android device | KernelSU (`Default`), Magisk (Global Namespace), or APatch | Enables isolated chroot, storage modes, snapshots, `alarm` user mode, host CLI, and root gestures. |
+| **Hardware Linux GPU** | Pixel Tensor G1–G4 (Mali) | Root + PanVK ICD | Verified on Pixel 8 Pro (Mali-G715); other Mali Pixels auto-detect with software fallback. |
+| **Other GPUs** | Snapdragon (Adreno), Pixel 10+ (PowerVR), etc. | Root or PRoot | Uses software rendering by default; supports custom Vulkan ICD overrides. |
 
 ---
 
