@@ -149,4 +149,5 @@
     <string name="voice_say_progress_editing">Ich nehme die änderungen vor.</string>
     <string name="voice_say_progress_searching">Ich suche weiter.</string>
     <string name="voice_say_progress_web">Ich schaue im web nach.</string>
+    <string name="voice_model">modell</string>
 </resources>

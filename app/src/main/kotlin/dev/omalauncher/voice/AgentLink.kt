@@ -6,9 +6,19 @@ import dev.omalauncher.widgets.WidgetEngine
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class ModelOption(
+    val id: String,
+    val name: String,
+)
+
 sealed interface LinkEvent {
     data class Session(
         val id: String,
+    ) : LinkEvent
+
+    data class Models(
+        val current: String?,
+        val options: List<ModelOption>,
     ) : LinkEvent
 
     data object Ready : LinkEvent
@@ -79,6 +89,8 @@ abstract class AgentLink(
         id: String,
         answer: String?,
     ) {}
+
+    open fun setModel(id: String) {}
 
     abstract fun read(line: String): List<LinkEvent>
 
@@ -336,6 +348,8 @@ class AcpLink(
     private var session: String? = null
     private var loading = false
     private var primed = false
+    private var modelConfigId: String? = null
+    private var usesConfigOptions = false
     private val asked = HashMap<String, Pair<Any, JSONArray>>()
 
     /** Questions waiting for an answer: the request, the form's one field, and whether it takes a list. */
@@ -354,7 +368,7 @@ class AcpLink(
             val id = session
             if (id != null) {
                 loading = true
-                call("session/load", json("sessionId" to id, "cwd" to cwd, "mcpServers" to JSONArray())) { _, e -> loaded(e) }
+                call("session/load", json("sessionId" to id, "cwd" to cwd, "mcpServers" to JSONArray())) { result, e -> loaded(result, e) }
             } else {
                 newSession()
             }
@@ -368,17 +382,78 @@ class AcpLink(
             val id = result?.optString("sessionId")?.takeIf { it.isNotEmpty() }
             if (id == null) return@call listOf(LinkEvent.Failed(error?.let(::reason).orEmpty()))
             session = id
-            listOf(LinkEvent.Session(id)) + becomeReady()
+            listOfNotNull(LinkEvent.Session(id), extractModels(result)) + becomeReady()
         }
     }
 
-    private fun loaded(error: JSONObject?): List<LinkEvent> {
+    private fun loaded(
+        result: JSONObject?,
+        error: JSONObject?,
+    ): List<LinkEvent> {
         loading = false
-        if (error == null) return becomeReady()
+        if (error == null) return listOfNotNull(extractModels(result)) + becomeReady()
         session = null
         primed = false
         newSession()
         return listOf(LinkEvent.ResumeFailed)
+    }
+
+    override fun setModel(id: String) {
+        val sid = session ?: return
+        if (usesConfigOptions) {
+            val cid = modelConfigId ?: "model"
+            call("session/set_config_option", json("sessionId" to sid, "configId" to cid, "value" to id)) { result, _ ->
+                listOfNotNull(extractModels(result))
+            }
+        } else {
+            call("session/set_model", json("sessionId" to sid, "modelId" to id)) { result, _ ->
+                listOfNotNull(extractModels(result))
+            }
+        }
+    }
+
+    private fun extractModels(result: JSONObject?): LinkEvent.Models? {
+        if (result == null) return null
+        val configOptions = result.optJSONArray("configOptions")
+        if (configOptions != null) {
+            val opt =
+                configOptions.objects().firstOrNull {
+                    (it.optString("category") == "model" || it.optString("id") == "model") &&
+                        it.optString("type", "select") == "select"
+                }
+            if (opt != null) {
+                val raw = opt.optJSONArray("options") ?: return null
+                val parsed = ArrayList<ModelOption>()
+                for (item in raw.objects()) {
+                    val nested = item.optJSONArray("options")
+                    if (nested != null) {
+                        for (sub in nested.objects()) {
+                            val id = sub.optString("value").ifEmpty { sub.optString("id") }
+                            if (id.isNotEmpty()) parsed += ModelOption(id, sub.optString("name").ifEmpty { id })
+                        }
+                    } else {
+                        val id = item.optString("value").ifEmpty { item.optString("id") }
+                        if (id.isNotEmpty()) parsed += ModelOption(id, item.optString("name").ifEmpty { id })
+                    }
+                }
+                val unique = parsed.distinctBy { it.id }
+                if (unique.isEmpty()) return null
+                usesConfigOptions = true
+                modelConfigId = opt.optString("id").ifEmpty { "model" }
+                return LinkEvent.Models(opt.optString("currentValue").ifEmpty { null }, unique)
+            }
+        }
+        val legacy = result.optJSONObject("models") ?: return null
+        val available = legacy.optJSONArray("availableModels") ?: return null
+        val parsed =
+            available.objects().mapNotNull { item ->
+                val id = item.optString("modelId").ifEmpty { item.optString("id") }
+                if (id.isEmpty()) null else ModelOption(id, item.optString("name").ifEmpty { id })
+            }
+        val unique = parsed.distinctBy { it.id }
+        if (unique.isEmpty()) return null
+        usesConfigOptions = false
+        return LinkEvent.Models(legacy.optString("currentModelId").ifEmpty { null }, unique)
     }
 
     override val needsVoicePrompt get() = !primed
@@ -437,6 +512,7 @@ class AcpLink(
                     ?.let { listOf(LinkEvent.Text(it)) } ?: emptyList()
             "tool_call" -> listOf(LinkEvent.Working, LinkEvent.Step(Steps.acpLabel(u), Steps.acpPaths(u).filter(::isImage)))
             "agent_thought_chunk" -> listOf(LinkEvent.Thinking)
+            "config_option_update" -> listOfNotNull(extractModels(u))
             else -> emptyList()
         }
 

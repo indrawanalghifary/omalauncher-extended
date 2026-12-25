@@ -149,4 +149,5 @@
     <string name="voice_say_progress_editing">Değişiklikleri yapıyorum.</string>
     <string name="voice_say_progress_searching">Daha fazla arıyorum.</string>
     <string name="voice_say_progress_web">Web üzerinde kontrol ediyorum.</string>
+    <string name="voice_model">model</string>
 </resources>

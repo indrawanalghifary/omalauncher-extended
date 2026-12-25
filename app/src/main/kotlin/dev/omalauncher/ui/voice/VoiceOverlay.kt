@@ -660,6 +660,7 @@ private fun VoiceOverlayContent(
     val linux by runtime.bootstrap.state.collectAsState()
     var expanded by remember { mutableStateOf(initialExpanded) }
     var pickingAgent by remember { mutableStateOf(false) }
+    var pickingModel by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var editTextRef by remember { mutableStateOf<EditText?>(null) }
@@ -859,7 +860,10 @@ private fun VoiceOverlayContent(
                 Modifier
                     .weight(1f)
                     .clip(LauncherStyle.shape(6.dp))
-                    .clickable(enabled = pickable) { pickingAgent = !pickingAgent }
+                    .clickable(enabled = pickable) {
+                        pickingModel = false
+                        pickingAgent = !pickingAgent
+                    }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 style = Mono.copy(color = Palette.accent, fontSize = TextSize.Item),
                 maxLines = 1,
@@ -896,6 +900,7 @@ private fun VoiceOverlayContent(
             OverlayIconButton(Icons.Chevron, stringResource(R.string.voice_overlay_minimize)) {
                 typing = false
                 pickingAgent = false
+                pickingModel = false
                 expanded = false
             }
             OverlayIconButton(Icons.Close, stringResource(R.string.voice_overlay_close), onClick = onDismiss)
@@ -949,6 +954,58 @@ private fun VoiceOverlayContent(
                             BasicText(sub, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small))
                         }
                     }
+                }
+            }
+        }
+
+        if (session.models.isNotEmpty()) {
+            val currentModelLabel =
+                (session.models.firstOrNull { it.id == session.currentModel }?.name ?: session.currentModel.orEmpty())
+                    .substringAfter(" / ")
+                    .ifBlank { stringResource(R.string.voice_model) }
+            val modelPickable = !busy && !speech.listening
+            BasicText(
+                "$currentModelLabel ▾",
+                Modifier
+                    .clip(LauncherStyle.shape(6.dp))
+                    .background(Palette.background)
+                    .clickable(enabled = modelPickable) {
+                        pickingAgent = false
+                        pickingModel = !pickingModel
+                    }.padding(horizontal = 6.dp, vertical = 3.dp),
+                style = Mono.copy(color = if (modelPickable) Palette.accent else Palette.muted, fontSize = TextSize.Small),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        AnimatedVisibility(pickingModel) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 170.dp)
+                    .clip(LauncherStyle.shape(8.dp))
+                    .background(Palette.background)
+                    .verticalScroll(rememberScrollState())
+                    .padding(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                for (model in session.models) {
+                    val isCurrent = model.id == session.currentModel
+                    BasicText(
+                        model.name.substringAfter(" / "),
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(LauncherStyle.shape(6.dp))
+                            .background(if (isCurrent) Palette.surface else Color.Transparent)
+                            .clickable {
+                                pickingModel = false
+                                session.selectModel(model.id)
+                            }.padding(horizontal = 8.dp, vertical = 6.dp),
+                        style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

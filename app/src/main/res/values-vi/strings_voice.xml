@@ -184,4 +184,5 @@
     <string name="voice_say_progress_editing">Tôi đang áp dụng thay đổi.</string>
     <string name="voice_say_progress_searching">Tôi đang tìm thêm.</string>
     <string name="voice_say_progress_web">Tôi đang kiểm tra trên web.</string>
+    <string name="voice_model">mô hình</string>
 </resources>

@@ -148,4 +148,5 @@
     <string name="voice_say_progress_editing">Saya sedang menerapkan perubahannya.</string>
     <string name="voice_say_progress_searching">Saya sedang mencari lebih lanjut.</string>
     <string name="voice_say_progress_web">Saya sedang memeriksa di web.</string>
+    <string name="voice_model">model</string>
 </resources>

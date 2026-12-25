@@ -151,4 +151,5 @@
     <string name="voice_say_progress_editing">Вношу изменения.</string>
     <string name="voice_say_progress_searching">Ищу дальше.</string>
     <string name="voice_say_progress_web">Проверяю в сети.</string>
+    <string name="voice_model">модель</string>
 </resources>

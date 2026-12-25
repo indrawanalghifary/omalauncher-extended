@@ -191,4 +191,5 @@
     <string name="voice_say_progress_editing">دارم تغییرات را اعمال می‌کنم.</string>
     <string name="voice_say_progress_searching">دارم بیشتر جستجو می‌کنم.</string>
     <string name="voice_say_progress_web">دارم در وب بررسی می‌کنم.</string>
+    <string name="voice_model">مدل</string>
 </resources>

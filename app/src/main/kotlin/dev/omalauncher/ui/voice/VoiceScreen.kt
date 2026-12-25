@@ -212,6 +212,7 @@ fun VoiceScreen(
     var picking by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showModels by remember { mutableStateOf(false) }
     var showSteps by remember { mutableStateOf(false) }
     val draft = rememberTextFieldState()
     var attaching by remember { mutableStateOf(false) }
@@ -399,6 +400,18 @@ fun VoiceScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Chip((if (session.approveAll) "● " else "○ ") + stringResource(R.string.voice_allow_all), if (session.approveAll) yellow else Palette.muted) { session.approveEverything(!session.approveAll) }
+                    if (session.models.isNotEmpty()) {
+                        val currentLabel =
+                            (session.models.firstOrNull { it.id == session.currentModel }?.name ?: session.currentModel.orEmpty())
+                                .substringAfter(" / ")
+                                .ifBlank { stringResource(R.string.voice_model) }
+                        Chip("$currentLabel ▾", if (session.busy) Palette.muted else Palette.accent) {
+                            if (!session.busy) {
+                                speech.cancel()
+                                showModels = true
+                            }
+                        }
+                    }
                     if (!session.busy && session.transcript.isEmpty() && session.canResume) {
                         Chip(stringResource(R.string.voice_resume), Palette.accent) {
                             speech.cancel()
@@ -684,6 +697,95 @@ fun VoiceScreen(
                 onDelete = { saved -> session.deleteHistory(saved) },
                 onDismiss = { showHistory = false },
             )
+        }
+        if (showModels) {
+            VoiceModelSheet(
+                session = session,
+                onSelect = { id ->
+                    showModels = false
+                    session.selectModel(id)
+                },
+                onDismiss = { showModels = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceModelSheet(
+    session: VoiceSession,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val entries = session.models.toList()
+    val current = session.currentModel
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Palette.background.copy(alpha = 0.7f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss,
+            ).padding(16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = CONVERSATION)
+                .heightIn(max = 480.dp)
+                .clip(LauncherStyle.shape(12.dp))
+                .background(Palette.surface)
+                .border(1.dp, Palette.muted.copy(alpha = 0.35f), LauncherStyle.shape(12.dp))
+                .padding(12.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(
+                    stringResource(R.string.voice_model),
+                    Modifier.weight(1f),
+                    style = Mono.copy(color = Palette.accent, fontSize = TextSize.Item),
+                )
+                TopIcon(Icons.Close, stringResource(R.string.voice_overlay_close), onDismiss)
+            }
+            LazyColumn(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(entries, key = { it.id }) { item ->
+                    val isCurrent = item.id == current
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(LauncherStyle.shape(8.dp))
+                            .background(if (isCurrent) Palette.accent.copy(alpha = 0.14f) else Palette.background)
+                            .clickable { onSelect(item.id) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        BasicText(
+                            item.name.substringAfter(" / "),
+                            style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (item.id != item.name) {
+                            BasicText(
+                                item.id,
+                                style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

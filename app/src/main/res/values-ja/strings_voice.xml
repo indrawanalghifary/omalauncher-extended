@@ -148,4 +148,5 @@
     <string name="voice_say_progress_editing">変更を加えています。</string>
     <string name="voice_say_progress_searching">さらに検索しています。</string>
     <string name="voice_say_progress_web">ウェブを確認しています。</string>
+    <string name="voice_model">モデル</string>
 </resources>

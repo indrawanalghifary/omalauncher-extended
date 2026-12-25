@@ -148,4 +148,5 @@
     <string name="voice_say_progress_editing">正在进行修改。</string>
     <string name="voice_say_progress_searching">正在进一步搜索。</string>
     <string name="voice_say_progress_web">正在网上查询。</string>
+    <string name="voice_model">模型</string>
 </resources>

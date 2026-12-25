@@ -188,6 +188,13 @@ class VoiceSession(
 
     val approvals = mutableStateListOf<Approval>()
 
+    val models = mutableStateListOf<ModelOption>()
+
+    var currentModel by mutableStateOf<String?>(null)
+        private set
+
+    private var preferredModelApplied = false
+
     var notice by mutableStateOf<String?>(null)
 
     val needsLogin get() = notice?.let(::needsLogin) == true
@@ -295,6 +302,24 @@ class VoiceSession(
 
     var sendAfter by mutableLongStateOf(saved?.optLong("sendAfter", DEFAULT_SEND_AFTER)?.takeIf { it in SEND_AFTER } ?: DEFAULT_SEND_AFTER)
         private set
+
+    private val preferredModels =
+        HashMap<String, String>().apply {
+            saved?.optJSONObject("models")?.let { obj ->
+                obj.keys().forEach { k ->
+                    obj.optString(k).takeIf { it.isNotEmpty() }?.let { put(k, it) }
+                }
+            }
+        }
+
+    fun selectModel(id: String) {
+        val a = agent ?: return
+        if (id.isBlank()) return
+        preferredModels[a.bin] = id
+        currentModel = id
+        saveSettings()
+        link?.setModel(id)
+    }
 
     init {
         speaker.use(language, voice, rate)
@@ -696,6 +721,9 @@ class VoiceSession(
         agent = to
         aboutNoted = false
         always.clear()
+        models.clear()
+        currentModel = null
+        preferredModelApplied = false
         notice = null
         transcript.clear()
         history.clear()
@@ -723,6 +751,7 @@ class VoiceSession(
         var to: Process? = null
         val l = VOICE_LINKS.getValue(a.bin).invoke { line -> to?.let { p -> writer.execute { write(p, line) } } }
         link = l
+        preferredModelApplied = false
         toldTyping = false
         sent = 0
         complaints.clear()
@@ -790,6 +819,9 @@ class VoiceSession(
         if (turns > 0) saveSession(busy = true)
         speaker.stop()
         approvals.clear()
+        models.clear()
+        currentModel = null
+        preferredModelApplied = false
         turns = 0
         lastToolVerb = null
         toolCount = 0
@@ -851,6 +883,19 @@ class VoiceSession(
                 is LinkEvent.Session -> {
                     session = e.id
                     saveSession()
+                }
+                is LinkEvent.Models -> {
+                    models.clear()
+                    models += e.options
+                    val pref = agent?.bin?.let { preferredModels[it] }
+                    if (!preferredModelApplied && pref != null && pref != e.current && e.options.any { it.id == pref }) {
+                        preferredModelApplied = true
+                        currentModel = pref
+                        link?.setModel(pref)
+                    } else {
+                        preferredModelApplied = true
+                        currentModel = e.current ?: pref?.takeIf { p -> e.options.any { it.id == p } } ?: e.options.firstOrNull()?.id
+                    }
                 }
                 LinkEvent.Ready -> if (phase == Phase.Starting) phase = Phase.Idle
                 LinkEvent.ResumeFailed -> {
@@ -1101,7 +1146,16 @@ class VoiceSession(
     private fun saveSettings() =
         writeFile(
             settingsFile,
-            json("agent" to agent?.bin, "approveAll" to approveAll, "typing" to typing, "language" to language, "voice" to voice, "rate" to rate.toDouble(), "sendAfter" to sendAfter).toString(),
+            json(
+                "agent" to agent?.bin,
+                "approveAll" to approveAll,
+                "typing" to typing,
+                "language" to language,
+                "voice" to voice,
+                "rate" to rate.toDouble(),
+                "sendAfter" to sendAfter,
+                "models" to JSONObject().apply { preferredModels.forEach { (k, v) -> put(k, v) } },
+            ).toString(),
         )
 
     private fun writeFile(
