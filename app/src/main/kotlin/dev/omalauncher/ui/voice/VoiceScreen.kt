@@ -717,8 +717,18 @@ private fun VoiceModelSheet(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val entries = session.models.toList()
+    val all = session.models.toList()
     val current = session.currentModel
+    val query = rememberTextFieldState()
+    val searchFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { searchFocus.requestFocus() } }
+    val q = query.text.toString().trim().lowercase()
+    val entries =
+        if (q.isEmpty()) {
+            all
+        } else {
+            all.filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
+        }
     Box(
         Modifier
             .fillMaxSize()
@@ -754,34 +764,77 @@ private fun VoiceModelSheet(
                 )
                 TopIcon(Icons.Close, stringResource(R.string.voice_overlay_close), onDismiss)
             }
-            LazyColumn(
-                Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            val searchStyle = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(LauncherStyle.shape(8.dp))
+                    .background(Palette.background)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(entries, key = { it.id }) { item ->
-                    val isCurrent = item.id == current
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(LauncherStyle.shape(8.dp))
-                            .background(if (isCurrent) Palette.accent.copy(alpha = 0.14f) else Palette.background)
-                            .clickable { onSelect(item.id) }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        BasicText(
-                            item.name.substringAfter(" / "),
-                            style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (item.id != item.name) {
+                BasicTextField(
+                    state = query,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = searchStyle,
+                    cursorBrush = SolidColor(Palette.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                    decorator = { inner ->
+                        Box {
+                            if (query.text.isEmpty()) {
+                                BasicText(
+                                    stringResource(R.string.files_search),
+                                    style = searchStyle.copy(color = Palette.muted),
+                                )
+                            }
+                            inner()
+                        }
+                    },
+                )
+                if (query.text.isNotEmpty()) {
+                    TopIcon(Icons.Close, stringResource(R.string.voice_overlay_close)) {
+                        query.edit { replace(0, length, "") }
+                    }
+                }
+            }
+            if (entries.isEmpty()) {
+                BasicText(
+                    stringResource(R.string.files_no_matches),
+                    Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                )
+            } else {
+                LazyColumn(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(entries, key = { it.id }) { item ->
+                        val isCurrent = item.id == current
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(LauncherStyle.shape(8.dp))
+                                .background(if (isCurrent) Palette.accent.copy(alpha = 0.14f) else Palette.background)
+                                .clickable { onSelect(item.id) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
                             BasicText(
-                                item.id,
-                                style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                                item.name.substringAfter(" / "),
+                                style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (item.id != item.name) {
+                                BasicText(
+                                    item.id,
+                                    style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

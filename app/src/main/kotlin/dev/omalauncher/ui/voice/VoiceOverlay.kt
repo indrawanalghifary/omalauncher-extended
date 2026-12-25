@@ -661,6 +661,8 @@ private fun VoiceOverlayContent(
     var expanded by remember { mutableStateOf(initialExpanded) }
     var pickingAgent by remember { mutableStateOf(false) }
     var pickingModel by remember { mutableStateOf(false) }
+    var modelQuery by remember { mutableStateOf("") }
+    var modelSearchRef by remember { mutableStateOf<EditText?>(null) }
     var typing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var editTextRef by remember { mutableStateOf<EditText?>(null) }
@@ -672,7 +674,10 @@ private fun VoiceOverlayContent(
     }
 
     DisposableEffect(Unit) {
-        onRegisterExitTyping { typing = false }
+        onRegisterExitTyping {
+            typing = false
+            pickingModel = false
+        }
         speaker.warmUp()
         session.wake()
         onDispose { speech.cancel() }
@@ -683,11 +688,11 @@ private fun VoiceOverlayContent(
         onDispose { view.keepScreenOn = false }
     }
 
-    LaunchedEffect(expanded, typing) {
-        val active = expanded && typing
-        onSetFocusable(active)
-        if (!active) {
-            val target = editTextRef ?: view
+    LaunchedEffect(expanded, typing, pickingModel) {
+        val focusable = expanded && (typing || pickingModel)
+        onSetFocusable(focusable)
+        if (!focusable) {
+            val target = editTextRef ?: modelSearchRef ?: view
             val imm = target.context.getSystemService(InputMethodManager::class.java)
             target.windowToken?.let { imm?.hideSoftInputFromWindow(it, 0) }
             target.clearFocus()
@@ -697,6 +702,19 @@ private fun VoiceOverlayContent(
     LaunchedEffect(expanded, typing, editTextRef, VoiceOverlay.windowFocused) {
         if (!expanded || !typing) return@LaunchedEffect
         val edit = editTextRef ?: return@LaunchedEffect
+        edit.post {
+            edit.requestFocus()
+            if (VoiceOverlay.windowFocused) {
+                val imm = edit.context.getSystemService(InputMethodManager::class.java)
+                imm?.restartInput(edit)
+                imm?.showSoftInput(edit, 0)
+            }
+        }
+    }
+
+    LaunchedEffect(expanded, pickingModel, typing, modelSearchRef, VoiceOverlay.windowFocused) {
+        if (!expanded || !pickingModel || typing) return@LaunchedEffect
+        val edit = modelSearchRef ?: return@LaunchedEffect
         edit.post {
             edit.requestFocus()
             if (VoiceOverlay.windowFocused) {
@@ -971,6 +989,8 @@ private fun VoiceOverlayContent(
                     .background(Palette.background)
                     .clickable(enabled = modelPickable) {
                         pickingAgent = false
+                        typing = false
+                        if (!pickingModel) modelQuery = ""
                         pickingModel = !pickingModel
                     }.padding(horizontal = 6.dp, vertical = 3.dp),
                 style = Mono.copy(color = if (modelPickable) Palette.accent else Palette.muted, fontSize = TextSize.Small),
@@ -980,32 +1000,143 @@ private fun VoiceOverlayContent(
         }
 
         AnimatedVisibility(pickingModel) {
+            val searchHint = stringResource(R.string.files_search)
+            val fgArgb = Palette.foreground.toArgb()
+            val hintArgb = Palette.muted.toArgb()
+            val currentSetFocusableModel by rememberUpdatedState(onSetFocusable)
+            val q = modelQuery.trim().lowercase()
+            val filteredModels =
+                if (q.isEmpty()) {
+                    session.models.toList()
+                } else {
+                    session.models.filter { it.name.lowercase().contains(q) || it.id.lowercase().contains(q) }
+                }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 170.dp)
                     .clip(LauncherStyle.shape(8.dp))
                     .background(Palette.background)
-                    .verticalScroll(rememberScrollState())
                     .padding(4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                for (model in session.models) {
-                    val isCurrent = model.id == session.currentModel
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(LauncherStyle.shape(6.dp))
+                        .background(Palette.surface)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AndroidView(
+                        modifier = Modifier.weight(1f),
+                        factory = { ctx ->
+                            EditText(ctx).apply {
+                                background = null
+                                isSingleLine = true
+                                maxLines = 1
+                                inputType = InputType.TYPE_CLASS_TEXT
+                                imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                                typeface = Typeface.MONOSPACE
+                                setTextSize(TypedValue.COMPLEX_UNIT_SP, TextSize.Small.value)
+                                setPadding(0, 0, 0, 0)
+                                isFocusable = true
+                                isFocusableInTouchMode = true
+                                isCursorVisible = true
+                                setTextColor(fgArgb)
+                                setHintTextColor(hintArgb)
+                                hint = searchHint
+                                setText(modelQuery)
+                                addTextChangedListener(
+                                    object : TextWatcher {
+                                        override fun beforeTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            count: Int,
+                                            after: Int,
+                                        ) {}
+
+                                        override fun onTextChanged(
+                                            s: CharSequence?,
+                                            start: Int,
+                                            before: Int,
+                                            count: Int,
+                                        ) {}
+
+                                        override fun afterTextChanged(s: Editable?) {
+                                            val next = s?.toString().orEmpty()
+                                            if (modelQuery != next) modelQuery = next
+                                        }
+                                    },
+                                )
+                                setOnClickListener {
+                                    currentSetFocusableModel(true)
+                                    requestFocus()
+                                    val imm = context.getSystemService(InputMethodManager::class.java)
+                                    imm?.restartInput(this)
+                                    imm?.showSoftInput(this, 0)
+                                }
+                                modelSearchRef = this
+                            }
+                        },
+                        update = { edit ->
+                            edit.hint = searchHint
+                            edit.setTextColor(fgArgb)
+                            edit.setHintTextColor(hintArgb)
+                            if (edit.text.toString() != modelQuery) {
+                                edit.setText(modelQuery)
+                                edit.setSelection(modelQuery.length)
+                            }
+                            modelSearchRef = edit
+                        },
+                        onRelease = { edit ->
+                            if (modelSearchRef === edit) modelSearchRef = null
+                        },
+                    )
+                    if (modelQuery.isNotEmpty()) {
+                        Image(
+                            Icons.Close,
+                            stringResource(R.string.voice_overlay_close),
+                            Modifier
+                                .size(14.dp)
+                                .clickable { modelQuery = "" },
+                            colorFilter = ColorFilter.tint(Palette.muted),
+                        )
+                    }
+                }
+                if (filteredModels.isEmpty()) {
                     BasicText(
-                        model.name.substringAfter(" / "),
+                        stringResource(R.string.files_no_matches),
+                        Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small),
+                    )
+                } else {
+                    Column(
                         Modifier
                             .fillMaxWidth()
-                            .clip(LauncherStyle.shape(6.dp))
-                            .background(if (isCurrent) Palette.surface else Color.Transparent)
-                            .clickable {
-                                pickingModel = false
-                                session.selectModel(model.id)
-                            }.padding(horizontal = 8.dp, vertical = 6.dp),
-                        style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                            .heightIn(max = 160.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for (model in filteredModels) {
+                            val isCurrent = model.id == session.currentModel
+                            BasicText(
+                                model.name.substringAfter(" / "),
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(LauncherStyle.shape(6.dp))
+                                    .background(if (isCurrent) Palette.surface else Color.Transparent)
+                                    .clickable {
+                                        pickingModel = false
+                                        modelQuery = ""
+                                        session.selectModel(model.id)
+                                    }.padding(horizontal = 8.dp, vertical = 6.dp),
+                                style = Mono.copy(color = if (isCurrent) Palette.accent else Palette.foreground, fontSize = TextSize.Small),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1245,7 +1376,10 @@ private fun VoiceOverlayContent(
                 Modifier
                     .clip(LauncherStyle.shape(8.dp))
                     .background(if (typing) Palette.accent.copy(alpha = 0.2f) else Palette.background)
-                    .clickable { typing = !typing }
+                    .clickable {
+                        pickingModel = false
+                        typing = !typing
+                    }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 style = Mono.copy(color = if (typing) Palette.accent else Palette.muted, fontSize = TextSize.Small),
             )
