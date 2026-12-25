@@ -80,6 +80,8 @@ class PhoneBridge(
     private val desktop: () -> DesktopManager,
     private val scope: CoroutineScope,
     private val openSpotlight: () -> Unit = {},
+    private val shouldKeepAwake: () -> Boolean = { false },
+    private val onUiInteraction: (openingApp: Boolean) -> Unit = {},
 ) {
     private val inbox = File(proot.runtimeDir, "phone")
     private val socketFile = File(proot.runtimeDir, "phone.sock")
@@ -644,14 +646,18 @@ class PhoneBridge(
         }
     }
 
-    private var uiWakeLock: PowerManager.WakeLock? = null
+    @Volatile private var uiWakeLock: PowerManager.WakeLock? = null
+
+    @Volatile private var explicitUiAwake = false
 
     @Suppress("DEPRECATION")
-    private fun setUiAwake(
+    internal fun setUiAwake(
         on: Boolean,
         seconds: Int = DEFAULT_UI_AWAKE_SECONDS,
+        explicit: Boolean = true,
     ): Boolean {
         if (!on) {
+            explicitUiAwake = false
             runCatching { uiWakeLock?.takeIf { it.isHeld }?.release() }
             return false
         }
@@ -666,8 +672,14 @@ class PhoneBridge(
         val timeoutMs = seconds.coerceIn(10, MAX_UI_AWAKE_SECONDS) * 1000L
         return runCatching {
             lock.acquire(timeoutMs)
+            if (explicit) explicitUiAwake = true
             true
         }.getOrDefault(false)
+    }
+
+    internal fun releaseAutoUiAwake() {
+        if (explicitUiAwake) return
+        runCatching { uiWakeLock?.takeIf { it.isHeld }?.release() }
     }
 
     private suspend fun uiCommand(args: List<String>): Answer =
@@ -682,11 +694,35 @@ class PhoneBridge(
                         ),
                     ),
                 )
+            "interact" -> {
+                val openingApp = args.getOrNull(1)?.equals("open", ignoreCase = true) == true
+                val keepSetting = style.style[Style.LINUX_UI_KEEP_SCREEN_ON]
+                val held =
+                    if (explicitUiAwake && uiWakeLock?.isHeld == true) {
+                        true
+                    } else if (keepSetting || shouldKeepAwake()) {
+                        setUiAwake(true, DEFAULT_UI_AWAKE_SECONDS, explicit = false)
+                    } else {
+                        uiWakeLock?.isHeld == true
+                    }
+                withContext(Dispatchers.Main) { onUiInteraction(openingApp) }
+                Answer.Ok(
+                    Obj(
+                        mapOf(
+                            "allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]),
+                            "keepScreenOn" to bool(keepSetting),
+                            "awake" to bool(held),
+                            "overlay" to bool(VoiceOverlay.isShowing),
+                        ),
+                    ),
+                )
+            }
             "awake" ->
                 when (args.getOrNull(1)?.lowercase()) {
                     "on", "pulse" -> {
                         val secs = args.getOrNull(2)?.toIntOrNull() ?: DEFAULT_UI_AWAKE_SECONDS
-                        val held = setUiAwake(true, secs)
+                        val isExplicit = args.getOrNull(1)?.equals("on", ignoreCase = true) == true
+                        val held = setUiAwake(true, secs, explicit = isExplicit)
                         Answer.Ok(Obj(mapOf("awake" to bool(held), "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]))))
                     }
                     "off" -> {
@@ -709,7 +745,7 @@ class PhoneBridge(
                     null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     else -> Answer.Usage("ui overlay: hide, show, or status")
                 }
-            else -> Answer.Usage("ui: overlay <hide|show|status>, awake <on|off|pulse|status>, policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|dump>")
+            else -> Answer.Usage("ui: overlay <hide|show|status>, awake <on|off|pulse|status>, interact [open|action], policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus>")
         }
 
     internal sealed class Answer(

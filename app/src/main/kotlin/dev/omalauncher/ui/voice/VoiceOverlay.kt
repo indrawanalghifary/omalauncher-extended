@@ -59,6 +59,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -98,6 +99,7 @@ import dev.omalauncher.VoiceActivity
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.system.AppLanguage
+import dev.omalauncher.system.ScreenLock
 import dev.omalauncher.system.declares
 import dev.omalauncher.system.hasPermission
 import dev.omalauncher.ui.CodeBlock
@@ -132,6 +134,7 @@ object VoiceOverlay {
     private var preTypingY: Int? = null
     private var typingActive = false
     private var onExitTyping: (() -> Unit)? = null
+    private var usingAccessibilityOverlay = false
 
     var isShowing by mutableStateOf(false)
         private set
@@ -143,7 +146,12 @@ object VoiceOverlay {
         private set
 
     fun canShow(context: Context): Boolean =
-        context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context)
+        ScreenLock.serviceContext != null ||
+            (context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context))
+
+    fun onAccessibilityUnbound(context: Context? = null) {
+        if (usingAccessibilityOverlay) dismiss(context)
+    }
 
     fun setOverlayHidden(hidden: Boolean) {
         isHidden = hidden
@@ -170,15 +178,36 @@ object VoiceOverlay {
     ): Boolean {
         if (isShowing) return true
         val appCtx = context.applicationContext
-        if (!canShow(appCtx)) return false
+        val a11yCtx = ScreenLock.serviceContext
+        if (a11yCtx != null && tryShow(appCtx, runtime, targetDisplayId, a11yCtx, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)) {
+            return true
+        }
+        if (appCtx.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(appCtx)) {
+            return tryShow(appCtx, runtime, targetDisplayId, appCtx, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        }
+        return false
+    }
+
+    @SuppressLint("InlinedApi")
+    private fun tryShow(
+        appCtx: Context,
+        runtime: Runtime,
+        targetDisplayId: Int,
+        sourceCtx: Context,
+        windowType: Int,
+    ): Boolean {
         val dm = appCtx.getSystemService(DisplayManager::class.java)
         val display = dm?.getDisplay(targetDisplayId)
-        val baseCtx = if (display != null) appCtx.createDisplayContext(display) else appCtx
         val winCtx =
-            if (Build.VERSION.SDK_INT >= 30) {
-                baseCtx.createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+            if (windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY && (display == null || display.displayId == Display.DEFAULT_DISPLAY)) {
+                sourceCtx
             } else {
-                baseCtx
+                val baseCtx = if (display != null) sourceCtx.createDisplayContext(display) else sourceCtx
+                if (Build.VERSION.SDK_INT >= 30) {
+                    runCatching { baseCtx.createWindowContext(windowType, null) }.getOrElse { baseCtx }
+                } else {
+                    baseCtx
+                }
             }
         val wm = winCtx.getSystemService(WindowManager::class.java) ?: return false
         val metrics = winCtx.resources.displayMetrics
@@ -196,7 +225,7 @@ object VoiceOverlay {
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                windowType,
                 BASE_FLAGS or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT,
             ).apply {
@@ -256,6 +285,7 @@ object VoiceOverlay {
         layoutParams = lp
         owner = newOwner
         activeRuntime = runtime
+        usingAccessibilityOverlay = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         isHidden = false
         isShowing = true
         runtime.start()
@@ -278,6 +308,7 @@ object VoiceOverlay {
         typingActive = false
         onExitTyping = null
         windowFocused = false
+        usingAccessibilityOverlay = false
         isHidden = false
         isShowing = false
         if (view != null && wm != null) runCatching { wm.removeViewImmediate(view) }
@@ -498,11 +529,18 @@ private fun VoiceOverlayContent(
     var draft by remember { mutableStateOf("") }
     var editTextRef by remember { mutableStateOf<EditText?>(null) }
 
+    val active by remember { derivedStateOf { speech.listening || speaker.speaking || session.busy || session.approvals.isNotEmpty() } }
+
     DisposableEffect(Unit) {
         onRegisterExitTyping { typing = false }
         speaker.warmUp()
         session.wake()
         onDispose { speech.cancel() }
+    }
+
+    DisposableEffect(view, active) {
+        view.keepScreenOn = active
+        onDispose { view.keepScreenOn = false }
     }
 
     LaunchedEffect(expanded, typing) {

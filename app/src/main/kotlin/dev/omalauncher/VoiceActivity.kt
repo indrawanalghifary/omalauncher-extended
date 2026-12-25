@@ -54,12 +54,14 @@ class VoiceActivity : InstantActivity() {
         super.onStart()
         if (isFinishing || shown) return
         shown = true
+        isForeground = true
         runtime.voice.opened()
     }
 
     override fun onStop() {
         if (shown) {
             shown = false
+            isForeground = false
             runtime.voice.closed()
         }
         super.onStop()
@@ -67,6 +69,10 @@ class VoiceActivity : InstantActivity() {
 
     companion object {
         private const val EXTRA_EDIT = "edit"
+
+        @Volatile
+        var isForeground = false
+            private set
 
         fun edit(
             context: Context,

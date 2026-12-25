@@ -204,6 +204,8 @@ class VoiceSession(
     var turns by mutableIntStateOf(0)
         private set
     val busy get() = turns > 0
+    val isActive get() = busy || approvals.isNotEmpty()
+    var onIdle: (() -> Unit)? = null
 
     var approveAll by mutableStateOf(false)
         private set
@@ -794,6 +796,7 @@ class VoiceSession(
         progressIndex = 0
         endReply()
         phase = Phase.Off
+        onIdle?.invoke()
         files.execute { killTree(p) }
     }
 
@@ -828,6 +831,7 @@ class VoiceSession(
             if (wasBusy) notice = str(R.string.voice_restarted, name)
         } else {
             phase = Phase.Off
+            onIdle?.invoke()
             if (wasBusy || screens > 0) notice = str(R.string.voice_stopped, name, complaints.lastOrNull().orEmpty().take(200))
         }
     }
@@ -940,6 +944,7 @@ class VoiceSession(
 
     private fun settle() {
         phase = if (approvals.isNotEmpty()) Phase.Approval else if (busy) Phase.Working else Phase.Idle
+        if (!busy && approvals.isEmpty()) onIdle?.invoke()
     }
 
     private fun announce(a: Approval) {

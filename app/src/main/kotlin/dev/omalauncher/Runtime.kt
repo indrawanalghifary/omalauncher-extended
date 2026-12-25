@@ -139,7 +139,26 @@ class Runtime(
     val phoneFolders = PhoneFolders(context)
 
     /** `omalauncher` in the guest; `phone` is its old name. */
-    private val phoneBridge by lazy { PhoneBridge(context, proot, style, location, calendar, { widgets.airpods }, phoneFolders, { computerLink }, { deviceSync }, { desktop }, scope, openSpotlight = { openSpotlight() }) }
+    private val phoneBridgeLazy =
+        lazy {
+            PhoneBridge(
+                context,
+                proot,
+                style,
+                location,
+                calendar,
+                { widgets.airpods },
+                phoneFolders,
+                { computerLink },
+                { deviceSync },
+                { desktop },
+                scope,
+                openSpotlight = { openSpotlight() },
+                shouldKeepAwake = { voiceSession.isInitialized() && voice.isActive },
+                onUiInteraction = { openingApp -> maybeShowVoiceOverlayForUi(openingApp) },
+            )
+        }
+    private val phoneBridge by phoneBridgeLazy
 
     /** Computers linked through the Omarchy plugin, over SSH to the guest. */
     val computerLink: ComputerLink by lazy { ComputerLink(context, proot, widgets, themes, scope, { deviceSync.devices.isNotEmpty() }).also { it.onPauseChanged = { deviceSync.pauseChanged() } } }
@@ -148,7 +167,14 @@ class Runtime(
 
     val speaker = Speaker(context)
 
-    private val voiceSession = lazy { VoiceSession(context, proot, agents, speaker) }
+    private val voiceSession =
+        lazy {
+            VoiceSession(context, proot, agents, speaker).also {
+                it.onIdle = {
+                    if (phoneBridgeLazy.isInitialized()) phoneBridge.releaseAutoUiAwake()
+                }
+            }
+        }
     val voice by voiceSession
 
     init {
@@ -980,6 +1006,19 @@ class Runtime(
 
     fun toggleVoiceOverlay(displayId: Int = Display.DEFAULT_DISPLAY): Boolean =
         dev.omalauncher.ui.voice.VoiceOverlay.toggle(context, this, displayId)
+
+    fun onAiUiInteraction(openingApp: Boolean = false) {
+        val keep = style.style[Style.LINUX_UI_KEEP_SCREEN_ON] || (voiceSession.isInitialized() && voice.isActive)
+        if (keep) phoneBridge.setUiAwake(true, explicit = false)
+        scope.launch(Dispatchers.Main) { maybeShowVoiceOverlayForUi(openingApp) }
+    }
+
+    private fun maybeShowVoiceOverlayForUi(openingApp: Boolean) {
+        if (!voiceSession.isInitialized() || !voice.isActive) return
+        if (dev.omalauncher.ui.voice.VoiceOverlay.isShowing || !dev.omalauncher.ui.voice.VoiceOverlay.canShow(context)) return
+        if (!openingApp && VoiceActivity.isForeground) return
+        dev.omalauncher.ui.voice.VoiceOverlay.show(context, this)
+    }
 
     fun editByVoice(spec: WidgetSpec) {
         InstantActivity.startInstantly(context, VoiceActivity.edit(context, spec.file.name))

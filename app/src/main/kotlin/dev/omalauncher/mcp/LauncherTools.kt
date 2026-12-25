@@ -321,6 +321,7 @@ class LauncherTools(
                 }
             }
         if (!ok) throw ToolError("app not found: $key")
+        runtime.onAiUiInteraction(openingApp = true)
         return JSONObject().put("launched", key)
     }
 
@@ -345,6 +346,7 @@ class LauncherTools(
                 }.getOrDefault(false)
             }
         if (!ok) throw ToolError("no app handled uri: $clean")
+        runtime.onAiUiInteraction(openingApp = true)
         return JSONObject().put("opened", clean).apply {
             if (!pkg.isNullOrBlank()) put("package", pkg.trim())
         }

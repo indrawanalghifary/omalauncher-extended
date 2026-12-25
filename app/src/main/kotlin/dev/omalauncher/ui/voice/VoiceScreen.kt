@@ -413,7 +413,7 @@ fun VoiceScreen(
                     }
                     if (context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW)) {
                         Chip(stringResource(R.string.voice_overlay), if (VoiceOverlay.isShowing) Palette.accent else Palette.muted) {
-                            if (Settings.canDrawOverlays(context)) {
+                            if (VoiceOverlay.canShow(context)) {
                                 speech.cancel()
                                 if (VoiceOverlay.show(context, runtime)) onExit()
                             } else {

@@ -18,6 +18,7 @@ import dev.omalauncher.App
 import dev.omalauncher.DesktopActivity
 import dev.omalauncher.SpotlightActivity
 import dev.omalauncher.SpotlightOverlay
+import dev.omalauncher.ui.voice.VoiceOverlay
 
 class ScreenLock : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
@@ -30,13 +31,19 @@ class ScreenLock : AccessibilityService() {
 
     @MainThread
     override fun onUnbind(intent: Intent?): Boolean {
-        if (connected === this) connected = null
+        if (connected === this) {
+            connected = null
+            VoiceOverlay.onAccessibilityUnbound(applicationContext)
+        }
         return super.onUnbind(intent)
     }
 
     @MainThread
     override fun onDestroy() {
-        if (connected === this) connected = null
+        if (connected === this) {
+            connected = null
+            VoiceOverlay.onAccessibilityUnbound(applicationContext)
+        }
         super.onDestroy()
     }
 
@@ -84,6 +91,8 @@ class ScreenLock : AccessibilityService() {
         @Volatile private var lastTriggerMs = 0L
 
         val on: Boolean get() = connected != null
+
+        val serviceContext: Context? get() = connected
 
         fun isEnabled(context: Context): Boolean {
             if (on) return true

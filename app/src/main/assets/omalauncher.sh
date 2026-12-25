@@ -74,7 +74,7 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
-       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|overlay|awake|policy> [...]
+       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus|overlay|awake|policy> [...]
                                   direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
@@ -126,9 +126,9 @@ while [ $# -gt 0 ]; do
         exit 2
       fi
       ;;
-    --width)
+    --width | --expect)
       if [ "$cmd" = ui ] && [ $# -ge 2 ]; then
-        words+=("--width" "$2")
+        words+=("$1" "$2")
         shift
       else
         echo "omalauncher: $cmd has no option $1 (put -- before a word that starts with -)" >&2
@@ -259,31 +259,50 @@ if [ "$1" = ui ] && [ "${2-}" = ocr ]; then
   esac
   exit 0
 fi
-if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ]; then
+if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ] && [ "${2-}" != interact ]; then
   if ! command -v android-su >/dev/null 2>&1; then
     echo "omalauncher: ui requires KernelSU root (android-su)" >&2
     exit 3
   fi
   ui_sub=$2
   shift 2
+  ui_expect=
+  ui_args=()
+  while [ $# -gt 0 ]; do
+    if [ "$1" = "--expect" ] && [ $# -ge 2 ]; then
+      ui_expect=$2
+      shift 2
+    else
+      ui_args+=("$1")
+      shift
+    fi
+  done
+  set -- ${ui_args[@]+"${ui_args[@]}"}
   ui_self() {
     if [ -x "$0" ]; then "$0" "$@" 2>/dev/null; else bash "$0" "$@" 2>/dev/null; fi || true
   }
-  ui_policy=$(ui_self ui policy)
-  if printf '%s' "$ui_policy" | grep -qE '"keepScreenOn"[[:space:]]*:[[:space:]]*true'; then
-    ui_self ui awake pulse >/dev/null
+  ui_interact_mode=action
+  [ "$ui_sub" = open-uri ] && ui_interact_mode=open
+  ui_policy=$(ui_self ui interact "$ui_interact_mode")
+  if [ -z "$ui_policy" ]; then
+    ui_policy=$(ui_self ui policy)
+    if printf '%s' "$ui_policy" | grep -qE '"keepScreenOn"[[:space:]]*:[[:space:]]*true'; then
+      ui_self ui awake pulse >/dev/null
+    fi
   fi
   ui_shell_quote() {
     printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
   }
   ui_window_info() {
-    local dump focus pkg secure=0
+    local dump focus focus_app pkg app_pkg secure=0
     dump=$(android-su -c "dumpsys window" | tr -d '\r')
     focus=$(printf '%s\n' "$dump" | awk '/mCurrentFocus=Window\{/{print; exit}')
+    focus_app=$(printf '%s\n' "$dump" | awk '/mFocusedApp=ActivityRecord\{/{print; exit}')
     if [ -z "$focus" ]; then
-      focus=$(printf '%s\n' "$dump" | awk '/mFocusedApp=ActivityRecord\{/{print; exit}')
+      focus=$focus_app
     fi
     pkg=$(printf '%s\n' "$focus" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
+    app_pkg=$(printf '%s\n' "$focus_app" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
     if [ -n "$pkg" ]; then
       if printf '%s\n' "$dump" | awk -v pkg="$pkg" '
         /^[[:space:]]*Window #/ { cur=0 }
@@ -296,9 +315,49 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
     fi
     UI_FOCUS=$focus
     UI_PKG=${pkg:-unknown}
+    UI_FOCUSED_APP=${app_pkg:-unknown}
     UI_SECURE=$secure
   }
+  ui_matches_expect() {
+    local want=$1
+    [ "$UI_PKG" = "$want" ] && return 0
+    if [ "$UI_PKG" = unknown ] || [ "$UI_PKG" = com.android.launcher3 ]; then
+      [ "$UI_FOCUSED_APP" = "$want" ] && return 0
+    fi
+    return 1
+  }
+  ui_require_expect() {
+    [ -n "$ui_expect" ] || return 0
+    ui_window_info
+    if ! ui_matches_expect "$ui_expect"; then
+      printf 'status=wrong_focus focus=%s expected=%s fallback=wait_or_ask_user\n' "$UI_PKG" "$ui_expect"
+      exit 1
+    fi
+  }
   case "$ui_sub" in
+    wait-focus)
+      [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || usage
+      target=$1
+      max_wait=${2:-5}
+      case "$max_wait" in
+        '' | *[!0-9]*) usage ;;
+      esac
+      [ "$max_wait" -gt 30 ] && max_wait=30
+      waited=0
+      while :; do
+        ui_window_info
+        if ui_matches_expect "$target"; then
+          printf 'status=ok focus=%s waited=%s\n' "$UI_PKG" "$waited"
+          exit 0
+        fi
+        if [ "$waited" -ge "$max_wait" ]; then
+          printf 'status=wrong_focus focus=%s expected=%s waited=%s fallback=wait_or_ask_user\n' "$UI_PKG" "$target" "$waited"
+          exit 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+      done
+      ;;
     open-uri)
       [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || usage
       uri_q=$(ui_shell_quote "$1")
@@ -318,6 +377,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       ;;
     tap)
       [ $# -eq 2 ] || usage
+      ui_require_expect
       android-su -c "input tap $(ui_shell_quote "$1") $(ui_shell_quote "$2")"
       rc=$?
       [ "$rc" -eq 0 ] && printf 'status=ok tap=%s,%s\n' "$1" "$2"
@@ -325,6 +385,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       ;;
     swipe)
       [ $# -ge 4 ] && [ $# -le 5 ] || usage
+      ui_require_expect
       dur=${5:-}
       if [ -n "$dur" ]; then
         android-su -c "input swipe $(ui_shell_quote "$1") $(ui_shell_quote "$2") $(ui_shell_quote "$3") $(ui_shell_quote "$4") $(ui_shell_quote "$dur")"
@@ -337,6 +398,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       ;;
     text)
       [ $# -ge 1 ] || usage
+      ui_require_expect
       raw=$*
       esc=$(printf '%s' "$raw" | sed 's/ /%s/g')
       android-su -c "input text $(ui_shell_quote "$esc")"
@@ -346,6 +408,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       ;;
     key)
       [ $# -eq 1 ] && [ -n "$1" ] || usage
+      ui_require_expect
       k=$1
       case "$k" in
         ENTER | enter) k=KEYCODE_ENTER ;;
@@ -376,16 +439,29 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       done
       [ -n "$ui_out" ] || usage
       mkdir -p "$(dirname "$ui_out")"
-      ui_window_info
+      if [ -n "$ui_expect" ]; then
+        ui_require_expect
+      else
+        ui_window_info
+      fi
       if [ "$UI_SECURE" -eq 1 ]; then
         if ! printf '%s' "$ui_policy" | grep -qE '"allowSecureCapture"[[:space:]]*:[[:space:]]*true'; then
           printf 'status=secure_permission_required focus=%s fallback=ask_user\n' "$UI_PKG"
           exit 3
         fi
       fi
+      overlay_was_shown=0
+      if printf '%s' "$ui_policy" | grep -qE '"overlay"[[:space:]]*:[[:space:]]*true'; then
+        ui_self ui overlay hide >/dev/null
+        overlay_was_shown=1
+        sleep 0.1
+      fi
       rm -f "$ui_out"
       android-su -c 'screencap -p' >"$ui_out"
       rc=$?
+      if [ "$overlay_was_shown" -eq 1 ]; then
+        ui_self ui overlay show >/dev/null
+      fi
       bytes=0
       [ -f "$ui_out" ] && bytes=$(wc -c <"$ui_out" | tr -d ' ')
       if [ "$rc" -ne 0 ] || [ "$bytes" -eq 0 ]; then
@@ -413,7 +489,11 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       host_xml=/data/local/tmp/oma_ui_$$.xml
       mkdir -p "$(dirname "$ui_out")"
       rm -f "$ui_out"
-      ui_window_info
+      if [ -n "$ui_expect" ]; then
+        ui_require_expect
+      else
+        ui_window_info
+      fi
       log=$(android-su -c "rm -f '$host_xml'; ss_pid=\$(pidof system_server | awk '{print \$1}'); if [ -n \"\$ss_pid\" ] && [ -r \"/proc/\$ss_pid/environ\" ]; then eval \"\$(tr '\\0' '\\n' < \"/proc/\$ss_pid/environ\" | grep -E '^(BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH|ANDROID_ART_ROOT|ANDROID_I18N_ROOT|ANDROID_TZDATA_ROOT)=' | sed 's/^/export /')\"; fi; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
       rc=$?
       if ! android-su -c "[ -s '$host_xml' ]"; then
