@@ -139,7 +139,7 @@ class Runtime(
     val phoneFolders = PhoneFolders(context)
 
     /** `omalauncher` in the guest; `phone` is its old name. */
-    private val phoneBridgeLazy =
+    private val phoneBridgeLazy: Lazy<PhoneBridge> =
         lazy {
             PhoneBridge(
                 context,
@@ -158,7 +158,7 @@ class Runtime(
                 onUiInteraction = { openingApp -> maybeShowVoiceOverlayForUi(openingApp) },
             )
         }
-    private val phoneBridge by phoneBridgeLazy
+    private val phoneBridge: PhoneBridge by phoneBridgeLazy
 
     /** Computers linked through the Omarchy plugin, over SSH to the guest. */
     val computerLink: ComputerLink by lazy { ComputerLink(context, proot, widgets, themes, scope, { deviceSync.devices.isNotEmpty() }).also { it.onPauseChanged = { deviceSync.pauseChanged() } } }
@@ -167,7 +167,7 @@ class Runtime(
 
     val speaker = Speaker(context)
 
-    private val voiceSession =
+    private val voiceSession: Lazy<VoiceSession> =
         lazy {
             VoiceSession(context, proot, agents, speaker).also {
                 it.onIdle = {
@@ -175,7 +175,7 @@ class Runtime(
                 }
             }
         }
-    val voice by voiceSession
+    val voice: VoiceSession by voiceSession
 
     init {
         agents.release = { agent -> voiceSession.isInitialized() && voice.release(agent.bin) }
