@@ -1247,7 +1247,12 @@ class WidgetEngine(
             `shot <file> [--width N] [--expect <pkg>]`, `ocr <file> [text|find|items] [arg]`, `dump [file] [--expect <pkg>]`, `wait-focus <pkg> [sec]`, `overlay <hide|show|status>`, `awake <on|off|status>`, `policy`): prefer `open-uri` /
             `am start` over `monkey`, call `wait-focus <pkg>` after opening an app, and pass `--expect <pkg>` on `dump`/`shot`/`tap`/`swipe`/`text`/`key` so actions refuse with `status=wrong_focus` if the user switched away or the app is not in front (ask the user instead of forcing the app back). Trust `omalauncher ui dump`'s `status=`/`fallback=` lines rather than exit
             code 0 alone (when `no_file`, `empty_app_tree`, or `a11y_conflict` is reported, switch directly to
-            `shot` + `ocr` with optional `tesseract` instead of retrying `uiautomator`). `FLAG_SECURE` windows
+            `shot` + `ocr` with optional `tesseract` instead of retrying `uiautomator`; `ocr find` prints
+            `status=not_found` and exits `1` when nothing matches). For reading long web articles or pure text
+            content, prefer `webfetch`/HTTP API over parsing fragmented `dump` XML nodes. Non-vision models use
+            `ocr` for screen reading and text coordinates; vision-capable models can pair `ocr` for exact text
+            coordinates with inspecting `shot --width 720` directly for icon-only controls, visual states, or
+            `status=not_found`. `FLAG_SECURE` windows
             are only gated when `linux.allow-secure-capture` is false; when the user sets it true, `omalauncher ui shot`
             attempts capture without restricting it (reporting `secure_capture_failed` only if Android itself returns
             an empty image). `linux.ui-keep-screen-on` and active voice sessions keep a temporary wake lock alive during UI interactions and release it when idle. `omalauncher desktop [start|stop|status|scale <val>]`

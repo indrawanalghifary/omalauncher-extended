@@ -247,8 +247,15 @@ if [ "$1" = ui ] && [ "${2-}" = ocr ]; then
     find)
       [ -n "$ui_arg" ] || usage
       awk -F'\t' -v pat="$ui_arg" 'NR>1 && $12!="" && ($11+0)>=60 && tolower($12) ~ tolower(pat) {
+        found=1
         printf "%d %d\tconf=%.0f\t%s\n", int($7+$9/2), int($8+$10/2), $11, $12
+      } END {
+        if (!found) {
+          printf "status=not_found pattern=%s\n", pat
+          exit 1
+        }
       }' "$ui_tsv"
+      exit $?
       ;;
     items)
       awk -F'\t' -v min="${ui_arg:-70}" 'NR>1 && $12!="" && ($11+0)>=min {
