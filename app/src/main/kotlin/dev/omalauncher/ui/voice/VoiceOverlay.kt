@@ -135,6 +135,12 @@ object VoiceOverlay {
     private var typingActive = false
     private var onExitTyping: (() -> Unit)? = null
     private var usingAccessibilityOverlay = false
+    private var lastDisplayId: Int = Display.DEFAULT_DISPLAY
+    private var lastExpanded: Boolean = false
+    private var restoreRuntime: Runtime? = null
+    private var restoreDisplayId: Int = Display.DEFAULT_DISPLAY
+    private var restoreExpanded: Boolean = false
+    private var pendingAccessibilityUpgrade: Boolean = false
 
     var isShowing by mutableStateOf(false)
         private set
@@ -150,7 +156,116 @@ object VoiceOverlay {
             (context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context))
 
     fun onAccessibilityUnbound(context: Context? = null) {
-        if (usingAccessibilityOverlay) dismiss(context)
+        if (!isShowing || !usingAccessibilityOverlay) return
+        val rt = activeRuntime ?: return dismiss(context)
+        val appCtx = context?.applicationContext ?: return dismiss(null)
+        val stillEnabled = ScreenLock.isEnabled(appCtx)
+        val savedDisplay = lastDisplayId
+        val savedExpanded = lastExpanded
+        val wasHidden = isHidden
+        detachViewOnly()
+        if (appCtx.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(appCtx)) {
+            val reattached =
+                tryShow(
+                    appCtx = appCtx,
+                    runtime = rt,
+                    targetDisplayId = savedDisplay,
+                    sourceCtx = appCtx,
+                    windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    reattach = true,
+                    initialExpanded = savedExpanded,
+                )
+            if (reattached) {
+                isHidden = wasHidden
+                rootView?.visibility = if (wasHidden) View.GONE else View.VISIBLE
+                pendingAccessibilityUpgrade = stillEnabled
+                restoreRuntime = null
+                Log.i(TAG, "overlay fell back to app overlay while accessibility unbound upgrade=$stillEnabled")
+                return
+            }
+        }
+        isShowing = false
+        isHidden = false
+        activeRuntime = null
+        if (stillEnabled) {
+            restoreRuntime = rt
+            restoreDisplayId = savedDisplay
+            restoreExpanded = savedExpanded
+            pendingAccessibilityUpgrade = false
+            Log.i(TAG, "overlay awaiting accessibility rebind")
+        } else {
+            rt.voice.closed()
+            runCatching { appCtx.stopService(Intent(appCtx, VoiceOverlayService::class.java)) }
+        }
+    }
+
+    fun onAccessibilityBound(context: Context) {
+        val appCtx = context.applicationContext
+        val a11yCtx = ScreenLock.serviceContext ?: return
+        if (isShowing && pendingAccessibilityUpgrade && !usingAccessibilityOverlay) {
+            val rt = activeRuntime ?: return
+            val savedDisplay = lastDisplayId
+            val savedExpanded = lastExpanded
+            val wasHidden = isHidden
+            pendingAccessibilityUpgrade = false
+            detachViewOnly()
+            val upgraded =
+                tryShow(
+                    appCtx = appCtx,
+                    runtime = rt,
+                    targetDisplayId = savedDisplay,
+                    sourceCtx = a11yCtx,
+                    windowType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    reattach = true,
+                    initialExpanded = savedExpanded,
+                )
+            if (upgraded) {
+                isHidden = wasHidden
+                rootView?.visibility = if (wasHidden) View.GONE else View.VISIBLE
+                Log.i(TAG, "overlay upgraded back to accessibility overlay")
+                return
+            }
+            if (appCtx.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(appCtx)) {
+                val restoredFallback =
+                    tryShow(
+                        appCtx = appCtx,
+                        runtime = rt,
+                        targetDisplayId = savedDisplay,
+                        sourceCtx = appCtx,
+                        windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        reattach = true,
+                        initialExpanded = savedExpanded,
+                    )
+                if (restoredFallback) {
+                    isHidden = wasHidden
+                    rootView?.visibility = if (wasHidden) View.GONE else View.VISIBLE
+                    return
+                }
+            }
+            isShowing = false
+            isHidden = false
+            activeRuntime = null
+            rt.voice.closed()
+            runCatching { appCtx.stopService(Intent(appCtx, VoiceOverlayService::class.java)) }
+            return
+        }
+        val rt = restoreRuntime ?: return
+        restoreRuntime = null
+        if (isShowing) return
+        val restored =
+            tryShow(
+                appCtx = appCtx,
+                runtime = rt,
+                targetDisplayId = restoreDisplayId,
+                sourceCtx = a11yCtx,
+                windowType = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                reattach = true,
+                initialExpanded = restoreExpanded,
+            )
+        if (!restored) {
+            rt.voice.closed()
+            runCatching { appCtx.stopService(Intent(appCtx, VoiceOverlayService::class.java)) }
+        }
     }
 
     fun setOverlayHidden(hidden: Boolean) {
@@ -177,6 +292,8 @@ object VoiceOverlay {
         targetDisplayId: Int = Display.DEFAULT_DISPLAY,
     ): Boolean {
         if (isShowing) return true
+        restoreRuntime = null
+        pendingAccessibilityUpgrade = false
         val appCtx = context.applicationContext
         val a11yCtx = ScreenLock.serviceContext
         if (a11yCtx != null && tryShow(appCtx, runtime, targetDisplayId, a11yCtx, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)) {
@@ -195,6 +312,8 @@ object VoiceOverlay {
         targetDisplayId: Int,
         sourceCtx: Context,
         windowType: Int,
+        reattach: Boolean = false,
+        initialExpanded: Boolean = false,
     ): Boolean {
         val dm = appCtx.getSystemService(DisplayManager::class.java)
         val display = dm?.getDisplay(targetDisplayId)
@@ -261,6 +380,8 @@ object VoiceOverlay {
                     LeftToRight {
                         VoiceOverlayContent(
                             runtime = runtime,
+                            initialExpanded = initialExpanded,
+                            onExpandedChanged = { lastExpanded = it },
                             onMoveBy = { dx, dy -> moveBy(dx, dy) },
                             onDragEnd = { savePosition(appCtx) },
                             onSetFocusable = { focusable -> VoiceOverlay.setWindowFocusable(focusable) },
@@ -285,34 +406,46 @@ object VoiceOverlay {
         layoutParams = lp
         owner = newOwner
         activeRuntime = runtime
+        lastDisplayId = targetDisplayId
+        lastExpanded = initialExpanded
         usingAccessibilityOverlay = windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
         isHidden = false
         isShowing = true
-        runtime.start()
-        runtime.voice.opened()
-        startServiceIfAllowed(appCtx)
+        if (!reattach) {
+            runtime.start()
+            runtime.voice.opened()
+            startServiceIfAllowed(appCtx)
+        }
         return true
     }
 
-    fun dismiss(context: Context? = null) {
+    private fun detachViewOnly() {
         val view = rootView
         val wm = windowManager
         val curOwner = owner
-        val rt = activeRuntime
         rootView = null
         windowManager = null
         layoutParams = null
         owner = null
-        activeRuntime = null
         preTypingY = null
         typingActive = false
         onExitTyping = null
         windowFocused = false
         usingAccessibilityOverlay = false
-        isHidden = false
-        isShowing = false
         if (view != null && wm != null) runCatching { wm.removeViewImmediate(view) }
         runCatching { curOwner?.destroy() }
+    }
+
+    fun dismiss(context: Context? = null) {
+        val rt = activeRuntime ?: restoreRuntime
+        activeRuntime = null
+        restoreRuntime = null
+        pendingAccessibilityUpgrade = false
+        restoreExpanded = false
+        lastExpanded = false
+        isHidden = false
+        isShowing = false
+        detachViewOnly()
         rt?.voice?.closed()
         context?.applicationContext?.let { appCtx ->
             runCatching { appCtx.stopService(Intent(appCtx, VoiceOverlayService::class.java)) }
@@ -510,6 +643,8 @@ class VoiceOverlayService : Service() {
 @Composable
 private fun VoiceOverlayContent(
     runtime: Runtime,
+    initialExpanded: Boolean,
+    onExpandedChanged: (Boolean) -> Unit,
     onMoveBy: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
     onSetFocusable: (Boolean) -> Unit,
@@ -523,13 +658,17 @@ private fun VoiceOverlayContent(
     val speaker = runtime.speaker
     val speech = remember { Speech(context.applicationContext) { speaker.locale } }
     val linux by runtime.bootstrap.state.collectAsState()
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(initialExpanded) }
     var pickingAgent by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var editTextRef by remember { mutableStateOf<EditText?>(null) }
 
     val active by remember { derivedStateOf { speech.listening || speaker.speaking || session.busy || session.approvals.isNotEmpty() } }
+
+    LaunchedEffect(expanded) {
+        onExpandedChanged(expanded)
+    }
 
     DisposableEffect(Unit) {
         onRegisterExitTyping { typing = false }

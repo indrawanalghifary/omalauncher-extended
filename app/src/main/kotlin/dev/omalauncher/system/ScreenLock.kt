@@ -27,6 +27,7 @@ class ScreenLock : AccessibilityService() {
     @MainThread
     override fun onServiceConnected() {
         connected = this
+        VoiceOverlay.onAccessibilityBound(applicationContext)
     }
 
     @MainThread
