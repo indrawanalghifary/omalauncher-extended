@@ -1057,7 +1057,7 @@ EOF
 }
 
 ensure_wayland_sepolicy() {
-  [ -e "$ROOTFS/dev/.omalauncher-wl-sepolicy-v4" ] && return 0
+  [ -e "$ROOTFS/dev/.omalauncher-wl-sepolicy-v5" ] && return 0
   TMPFS_RULE="allow untrusted_app tmpfs file { read write getattr map }"
   SELF_DOMAIN=$(sed -n 's/^u:r:\([a-zA-Z0-9_]*\):.*/\1/p' /proc/self/attr/current 2>/dev/null || true)
   ROOT_DOMAINS="ksu magisk apatch"
@@ -1069,79 +1069,83 @@ ensure_wayland_sepolicy() {
       fi
       ;;
   esac
-  PATCH_TOOL=""
-  PATCH_MODE=""
-  for c in /data/adb/ksu/bin/ksud /data/adb/ksud; do
+  SE_TOOLS=""
+  add_se_tool() {
+    case " $SE_TOOLS " in
+      *" $1:$2 "*) return 0 ;;
+    esac
+    if [ -n "$SE_TOOLS" ]; then
+      SE_TOOLS="$SE_TOOLS $1:$2"
+    else
+      SE_TOOLS="$1:$2"
+    fi
+  }
+  for c in /data/adb/ap/bin/apd /data/adb/apd; do
     if [ -x "$c" ]; then
-      PATCH_TOOL=$c
-      PATCH_MODE=sepolicy
+      add_se_tool apd "$c"
       break
     fi
   done
-  if [ -z "$PATCH_TOOL" ]; then
-    KSUD_BIN=$(command -v ksud 2>/dev/null || true)
-    if [ -n "$KSUD_BIN" ] && [ -x "$KSUD_BIN" ]; then
-      PATCH_TOOL=$KSUD_BIN
-      PATCH_MODE=sepolicy
-    fi
+  APD_BIN=$(command -v apd 2>/dev/null || true)
+  if [ -n "$APD_BIN" ] && [ -x "$APD_BIN" ]; then
+    add_se_tool apd "$APD_BIN"
   fi
-  if [ -z "$PATCH_TOOL" ]; then
-    for c in /data/adb/ap/bin/apd /data/adb/apd; do
-      if [ -x "$c" ]; then
-        PATCH_TOOL=$c
-        PATCH_MODE=sepolicy
-        break
-      fi
-    done
-  fi
-  if [ -z "$PATCH_TOOL" ]; then
-    APD_BIN=$(command -v apd 2>/dev/null || true)
-    if [ -n "$APD_BIN" ] && [ -x "$APD_BIN" ]; then
-      PATCH_TOOL=$APD_BIN
-      PATCH_MODE=sepolicy
+  for c in /data/adb/magisk/magiskpolicy; do
+    if [ -x "$c" ]; then
+      add_se_tool magisk "$c"
+      break
     fi
+  done
+  MP_BIN=$(command -v magiskpolicy 2>/dev/null || true)
+  if [ -n "$MP_BIN" ] && [ -x "$MP_BIN" ]; then
+    add_se_tool magisk "$MP_BIN"
   fi
-  if [ -z "$PATCH_TOOL" ]; then
-    for c in /data/adb/magisk/magiskpolicy; do
-      if [ -x "$c" ]; then
-        PATCH_TOOL=$c
-        PATCH_MODE=magisk
-        break
-      fi
-    done
+  for c in /data/adb/ksu/bin/ksud /data/adb/ksud; do
+    if [ -x "$c" ]; then
+      add_se_tool ksud "$c"
+      break
+    fi
+  done
+  KSUD_BIN=$(command -v ksud 2>/dev/null || true)
+  if [ -n "$KSUD_BIN" ] && [ -x "$KSUD_BIN" ]; then
+    add_se_tool ksud "$KSUD_BIN"
   fi
-  if [ -z "$PATCH_TOOL" ]; then
-    MP_BIN=$(command -v magiskpolicy 2>/dev/null || true)
-    if [ -n "$MP_BIN" ] && [ -x "$MP_BIN" ]; then
-      PATCH_TOOL=$MP_BIN
-      PATCH_MODE=magisk
+  [ -n "$SE_TOOLS" ] || return 0
+  apply_se_rule() {
+    _mode=$1
+    _tool=$2
+    _rule=$3
+    case "$_mode" in
+      apd) _out=$("$_tool" sepolicy --live "$_rule" 2>&1) ;;
+      ksud) _out=$("$_tool" sepolicy patch "$_rule" 2>&1) ;;
+      magisk) _out=$("$_tool" --live "$_rule" 2>&1) ;;
+      *) return 1 ;;
+    esac
+    _rc=$?
+    [ "$_rc" -eq 0 ] || return 1
+    case "$_out" in
+      *"Syntax error"* | *"Unknown action"* | *"Failed to"* | *"not supported"* | *"Permission denied"*) return 1 ;;
+    esac
+    return 0
+  }
+  TMPFS_OK=0
+  for entry in $SE_TOOLS; do
+    _mode=${entry%%:*}
+    _tool=${entry#*:}
+    _entry_ok=0
+    if apply_se_rule "$_mode" "$_tool" "$TMPFS_RULE"; then
+      TMPFS_OK=1
+      _entry_ok=1
     fi
-  fi
-  if [ -n "$PATCH_TOOL" ]; then
-    PATCHED=0
-    apply_se_rule() {
-      if [ "$PATCH_MODE" = sepolicy ]; then
-        "$PATCH_TOOL" sepolicy patch "$1" >/dev/null 2>&1
-      else
-        "$PATCH_TOOL" --live "$1" >/dev/null 2>&1
-      fi
-    }
-    if apply_se_rule "$TMPFS_RULE"; then
-      PATCHED=1
+    if [ "$_entry_ok" -eq 1 ]; then
+      for dom in $ROOT_DOMAINS; do
+        apply_se_rule "$_mode" "$_tool" "allow untrusted_app $dom fd use" || true
+        apply_se_rule "$_mode" "$_tool" "allow untrusted_app $dom fifo_file { read write getattr }" || true
+      done
     fi
-    for dom in $ROOT_DOMAINS; do
-      if apply_se_rule "allow untrusted_app $dom fd use"; then
-        PATCHED=1
-      fi
-      if apply_se_rule "allow untrusted_app $dom fifo_file { read write getattr }"; then
-        PATCHED=1
-      fi
-    done
-    if [ "$PATCHED" -eq 1 ]; then
-      : >"$ROOTFS/dev/.omalauncher-wl-sepolicy-v4" 2>/dev/null || true
-    fi
-  else
-    : >"$ROOTFS/dev/.omalauncher-wl-sepolicy-v4" 2>/dev/null || true
+  done
+  if [ "$TMPFS_OK" -eq 1 ]; then
+    : >"$ROOTFS/dev/.omalauncher-wl-sepolicy-v5" 2>/dev/null || true
   fi
 }
 
@@ -1355,7 +1359,7 @@ if [ ! -e "$ROOTFS/dev/.omalauncher-ctx-ready" ]; then
   ensure_selinux_mcs
 fi
 
-if [ ! -e "$ROOTFS/dev/.omalauncher-wl-sepolicy-v4" ]; then
+if [ ! -e "$ROOTFS/dev/.omalauncher-wl-sepolicy-v5" ]; then
   ensure_wayland_sepolicy
 fi
 
