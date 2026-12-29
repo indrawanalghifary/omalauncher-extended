@@ -22,6 +22,11 @@ class Proot(
     private val context: Context,
 ) {
     private val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+
+    init {
+        KernelSu.configureSroot(File(nativeDir, "libsroot.so"))
+    }
+
     val filesDir: File = context.filesDir
     val rootfs = File(filesDir, "arch")
     val tmpDir = File(filesDir, "tmp")
@@ -330,6 +335,7 @@ class Proot(
                 "OMALAUNCHER_GRAPHICS_ENV=${shellQuote(graphicsEnv.joinToString("\n"))}",
                 "OMALAUNCHER_CHROOT_STATE_DIR=${shellQuote(statePath)}",
                 "OMALAUNCHER_STORAGE_MODE=${shellQuote(storageMode)}",
+                "OMALAUNCHER_ROOT_PROVIDER=${KernelSu.provider().name.lowercase()}",
                 "OMALAUNCHER_RUN_AS_ALARM=${if (dropUid) "1" else "0"}",
             ).joinToString(" ")
         val inner =
@@ -344,7 +350,7 @@ class Proot(
                     bindsArg,
                     script,
                 ).joinToString(" ", transform = ::shellQuote)
-        return KernelSu.suCommand(inner, mountMaster = true)
+        return KernelSu.rootCommand(inner, mountMaster = true)
     }
 
     fun ensureHostAccess(vararg targets: File): Boolean {

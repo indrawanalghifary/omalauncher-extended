@@ -54,6 +54,32 @@ class KernelSuTest {
     }
 
     @Test
+    fun parsesSeccompModeAndBuildsProviderCommands() {
+        assertEquals(0, KernelSu.parseSeccomp("Seccomp:\t0\n"))
+        assertEquals(2, KernelSu.parseSeccomp("Name:\tsh\nSeccomp:\t2\n"))
+        assertNull(KernelSu.parseSeccomp("Name:\tsh\n"))
+
+        assertEquals(RootProvider.SU, KernelSu.provider())
+        assertEquals(KernelSu.suCommand("id -u"), KernelSu.rootCommand("id -u"))
+
+        val fake = createTempFile("libsroot", ".so").apply { setExecutable(true) }
+        try {
+            KernelSu.configureSroot(fake)
+            assertEquals(
+                listOf(fake.absolutePath, "/system/bin/sh", "-c", "id -u"),
+                KernelSu.rootCommand("id -u", mountMaster = true, provider = RootProvider.SROOT),
+            )
+            assertEquals(
+                KernelSu.suCommand("id -u", mountMaster = true),
+                KernelSu.rootCommand("id -u", mountMaster = true, provider = RootProvider.SU),
+            )
+        } finally {
+            KernelSu.configureSroot(File("/nonexistent/libsroot.so"))
+            fake.delete()
+        }
+    }
+
+    @Test
     fun shellScriptsPassSyntaxAndAndroidSuCliChecks() {
         for (rel in listOf("src/main/assets/enter_chroot.sh", "src/main/assets/android-su.sh", "src/main/assets/user/oma-term")) {
             val script = File(rel)

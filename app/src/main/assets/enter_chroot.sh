@@ -23,6 +23,10 @@ CJK_FONT=${6:-}
 DATA_BINDS=${7:-}
 GUEST_SCRIPT=${8:-}
 
+unset LD_PRELOAD LD_LIBRARY_PATH
+PATH="/system/bin:/system/xbin:/vendor/bin"
+export PATH
+
 HOST_DEV_DIR=${OMALAUNCHER_HOST_DEV_DIR:-/dev}
 HOST_SYS_DIR=${OMALAUNCHER_HOST_SYS_DIR:-/sys}
 OVERRIDE_GUEST="/usr/local/share/omalauncher/vulkan-override/icd.json"
@@ -1086,30 +1090,18 @@ ensure_wayland_sepolicy() {
       break
     fi
   done
-  APD_BIN=$(command -v apd 2>/dev/null || true)
-  if [ -n "$APD_BIN" ] && [ -x "$APD_BIN" ]; then
-    add_se_tool apd "$APD_BIN"
-  fi
   for c in /data/adb/magisk/magiskpolicy; do
     if [ -x "$c" ]; then
       add_se_tool magisk "$c"
       break
     fi
   done
-  MP_BIN=$(command -v magiskpolicy 2>/dev/null || true)
-  if [ -n "$MP_BIN" ] && [ -x "$MP_BIN" ]; then
-    add_se_tool magisk "$MP_BIN"
-  fi
   for c in /data/adb/ksu/bin/ksud /data/adb/ksud; do
     if [ -x "$c" ]; then
       add_se_tool ksud "$c"
       break
     fi
   done
-  KSUD_BIN=$(command -v ksud 2>/dev/null || true)
-  if [ -n "$KSUD_BIN" ] && [ -x "$KSUD_BIN" ]; then
-    add_se_tool ksud "$KSUD_BIN"
-  fi
   [ -n "$SE_TOOLS" ] || return 0
   apply_se_rule() {
     _mode=$1
@@ -1149,7 +1141,7 @@ ensure_wayland_sepolicy() {
   fi
 }
 
-reopen_ksu_pty() {
+reopen_chroot_pty() {
   for fd in 0 1 2; do
     [ -t "$fd" ] || continue
     tty_link=$(readlink "/proc/self/fd/$fd" 2>/dev/null || true)
@@ -1206,6 +1198,8 @@ if [ "$NS_HOLDER_MODE" = "1" ]; then
   write_holder_ready "OK $$"
 
   interval=${OMALAUNCHER_WATCHDOG_INTERVAL:-15}
+  idle_ticks=${OMALAUNCHER_IDLE_TICKS:-40}
+  idle=0
   sp=""
   trap '[ -n "$sp" ] && kill "$sp" 2>/dev/null || true; exit 0' TERM INT HUP
   while :; do
@@ -1219,6 +1213,23 @@ if [ "$NS_HOLDER_MODE" = "1" ]; then
       kill_ns_processes "$HOLDER_MNT" "$$"
       rm -f "$HOLDER_INFO" 2>/dev/null || true
       exit 0
+    fi
+    ns_users=$(ls -ld /proc/[0-9]*/ns/mnt 2>/dev/null | awk -v t="$HOLDER_MNT" '
+      $(NF-1) == "->" {
+        v = $NF
+        gsub(/^\047|\047$/, "", v)
+        if (v == t) c++
+      }
+      END { print c + 0 }
+    ')
+    if [ "${ns_users:-0}" -le 1 ]; then
+      idle=$((idle + 1))
+      if [ "$idle" -ge "$idle_ticks" ]; then
+        rm -f "$HOLDER_INFO" 2>/dev/null || true
+        exit 0
+      fi
+    else
+      idle=0
     fi
   done
 fi
@@ -1612,7 +1623,8 @@ set -- \
   QT_QPA_PLATFORM="wayland" \
   MOZ_ENABLE_WAYLAND="1" \
   SDL_VIDEODRIVER="wayland" \
-  OMALAUNCHER_ROOT="ksu"
+  OMALAUNCHER_ROOT="ksu" \
+  OMALAUNCHER_ROOT_PROVIDER="${OMALAUNCHER_ROOT_PROVIDER:-ksu}"
 
 resolve_graphics_env
 if [ -n "$RESOLVED_GRAPHICS_ENV" ]; then
@@ -1627,7 +1639,7 @@ if [ -n "$RESOLVED_GRAPHICS_ENV" ]; then
   IFS=$old_ifs
 fi
 
-reopen_ksu_pty
+reopen_chroot_pty
 
 TARGET_CTX=""
 if [ -r "$ROOTFS/dev/.omalauncher-ctx" ]; then

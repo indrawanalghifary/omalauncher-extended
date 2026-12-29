@@ -28,6 +28,8 @@ data class CellMetrics(
     val type: String?,
 )
 
+enum class RootProvider { SU, SROOT }
+
 object KernelSu {
     private const val CACHE_MS = 60_000L
     private const val PROBE_MS = 600_000L
@@ -51,6 +53,14 @@ object KernelSu {
     @Volatile private var cachedChrootCapable: Boolean = false
 
     @Volatile private var cachedCapEff: String = ""
+
+    @Volatile private var cachedProvider: RootProvider = RootProvider.SU
+
+    @Volatile private var cachedSeccomp: String = ""
+
+    @Volatile private var cachedMountOk: Boolean = false
+
+    @Volatile private var srootBinary: String? = null
 
     @Volatile private var cachedProbeDiag: String = ""
 
@@ -81,6 +91,24 @@ object KernelSu {
             listOf(suBinary(), "-c", script)
         }
 
+    fun configureSroot(binary: File) {
+        srootBinary = binary.absolutePath
+    }
+
+    fun rootCommand(
+        script: String,
+        mountMaster: Boolean = false,
+        provider: RootProvider = cachedProvider,
+    ): List<String> {
+        if (provider == RootProvider.SROOT) {
+            val binary = srootBinary
+            if (binary != null && File(binary).canExecute()) {
+                return listOf(binary, "/system/bin/sh", "-c", script)
+            }
+        }
+        return suCommand(script, mountMaster = mountMaster)
+    }
+
     fun available(force: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
         val cached = cachedAvailable
@@ -106,18 +134,25 @@ object KernelSu {
         return cachedChrootCapable
     }
 
+    fun provider(): RootProvider = cachedProvider
+
     fun capEff(): String = cachedCapEff
+
+    fun seccomp(): String = cachedSeccomp
+
+    fun mountCapable(): Boolean = cachedMountOk
 
     fun lastProbeDiag(): String = cachedProbeDiag
 
     private fun probeNow(timeoutSeconds: Long = 3L): Boolean {
         val now = System.currentTimeMillis()
-        val probeScript = "id -u; grep '^CapEff:' /proc/self/status 2>/dev/null || true"
+        val probeScript = "id -u; grep '^CapEff:' /proc/self/status 2>/dev/null || true; grep '^Seccomp:' /proc/self/status 2>/dev/null || true"
+        val mountScript = "unshare -m /system/bin/sh -c 'mount -t tmpfs tmpfs /mnt 2>/dev/null && umount /mnt 2>/dev/null' && echo MOUNT_OK"
         var usedMaster = false
-        var res = runCatching { exec(probeScript, timeoutSeconds = timeoutSeconds, mountMaster = false) }.getOrNull()
+        var res = runCatching { execWith(probeScript, timeoutSeconds, mountMaster = false, provider = RootProvider.SU) }.getOrNull()
         var parsed = res?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
         if (parsed?.first != true || parsed.second != true) {
-            val resMm = runCatching { exec(probeScript, timeoutSeconds = timeoutSeconds, mountMaster = true) }.getOrNull()
+            val resMm = runCatching { execWith(probeScript, timeoutSeconds, mountMaster = true, provider = RootProvider.SU) }.getOrNull()
             val parsedMm = resMm?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
             if (parsedMm?.first == true && (parsed?.first != true || parsedMm.second)) {
                 usedMaster = true
@@ -128,14 +163,40 @@ object KernelSu {
                 res = resMm
             }
         }
-        val ok = parsed?.first == true
-        val diag = "su=${suBinary()} mm=$usedMaster exit=${res?.exitCode} ok=$ok capOk=${parsed?.second} cap=${parsed?.third} out=${res?.output?.replace("\n", " | ")?.take(180)}"
-        cachedProbeDiag = diag
+        var ok = parsed?.first == true
+        var diagProvider = RootProvider.SU
+        var seccomp = res?.output?.let { parseSeccomp(it) }?.toString().orEmpty()
+        var mountOk = false
         if (!ok || parsed?.second != true) {
+            val sroot = srootBinary
+            if (sroot != null && File(sroot).canExecute()) {
+                val sres = runCatching { execWith("$probeScript; $mountScript", timeoutSeconds, mountMaster = false, provider = RootProvider.SROOT) }.getOrNull()
+                val spos = sres?.takeIf { it.ok }?.let { parseProbeOutput(it.output) }
+                val sSeccomp = sres?.output?.let { parseSeccomp(it) }
+                val sMountOk = sres?.output?.let { out -> out.lineSequence().any { it.trim() == "MOUNT_OK" } } == true
+                if (spos?.first == true && spos.second && sSeccomp == 0 && sMountOk) {
+                    ok = true
+                    usedMaster = false
+                    res = sres
+                    parsed = spos
+                    seccomp = "0"
+                    mountOk = true
+                    diagProvider = RootProvider.SROOT
+                }
+            }
+        }
+        val capOk = ok && parsed?.second == true
+        val bin = if (diagProvider == RootProvider.SROOT) srootBinary else suBinary()
+        val diag = "provider=${diagProvider.name.lowercase()} bin=$bin mm=$usedMaster seccomp=$seccomp mountOk=$mountOk exit=${res?.exitCode} ok=$ok capOk=$capOk cap=${parsed?.third} out=${res?.output?.replace("\n", " | ")?.take(180)}"
+        cachedProbeDiag = diag
+        if (!capOk) {
             Log.w("ksu-probe", diag)
         }
         cachedAvailable = ok
-        cachedChrootCapable = ok && (parsed?.second == true)
+        cachedChrootCapable = capOk
+        cachedProvider = if (ok) diagProvider else RootProvider.SU
+        cachedSeccomp = seccomp
+        cachedMountOk = mountOk
         cachedCapEff = parsed?.third.orEmpty()
         probedAt = now
         return ok
@@ -159,6 +220,14 @@ object KernelSu {
         return (bits and required) == required
     }
 
+    internal fun parseSeccomp(text: String): Int? =
+        text.lineSequence()
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("Seccomp:") }
+            ?.substringAfter(':')
+            ?.trim()
+            ?.toIntOrNull()
+
     fun killTree(rootPid: Int): Boolean {
         if (rootPid <= 1 || !available()) return false
         val script =
@@ -180,10 +249,17 @@ object KernelSu {
         script: String,
         timeoutSeconds: Long = 10,
         mountMaster: Boolean = false,
+    ): RootResult = execWith(script, timeoutSeconds, mountMaster, cachedProvider)
+
+    private fun execWith(
+        script: String,
+        timeoutSeconds: Long,
+        mountMaster: Boolean,
+        provider: RootProvider,
     ): RootResult {
         val process =
             try {
-                ProcessBuilder(suCommand(script, mountMaster = mountMaster))
+                ProcessBuilder(rootCommand(script, mountMaster = mountMaster, provider = provider))
                     .apply {
                         environment().putIfAbsent("PATH", ROOT_PATH)
                         environment().putIfAbsent("ANDROID_ROOT", "/system")
