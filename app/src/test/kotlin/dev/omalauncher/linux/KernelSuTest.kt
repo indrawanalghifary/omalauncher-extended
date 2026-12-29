@@ -62,7 +62,7 @@ class KernelSuTest {
         assertEquals(RootProvider.SU, KernelSu.provider())
         assertEquals(KernelSu.suCommand("id -u"), KernelSu.rootCommand("id -u"))
 
-        val fake = createTempFile("libsroot", ".so").apply { setExecutable(true) }
+        val fake = kotlin.io.path.createTempFile("libsroot", ".so").toFile().apply { setExecutable(true) }
         try {
             KernelSu.configureSroot(fake)
             assertEquals(
