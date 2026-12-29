@@ -24,8 +24,10 @@ DATA_BINDS=${7:-}
 GUEST_SCRIPT=${8:-}
 
 unset LD_PRELOAD LD_LIBRARY_PATH
-PATH="/system/bin:/system/xbin:/vendor/bin"
-export PATH
+if [ -d /system/bin ]; then
+  PATH="/system/bin:/system/xbin:/vendor/bin"
+  export PATH
+fi
 
 HOST_DEV_DIR=${OMALAUNCHER_HOST_DEV_DIR:-/dev}
 HOST_SYS_DIR=${OMALAUNCHER_HOST_SYS_DIR:-/sys}
