@@ -609,8 +609,7 @@ internal fun PermissionBottomSheetCard(
         ) {
             BasicText(
                 text = stringResource(R.string.ui_control_allow_once),
-                style = Mono.copy(color = primaryFg, fontSize = TextSize.Item, fontWeight = FontWeight.SemiBold),
-                textAlign = TextAlign.Center,
+                style = Mono.copy(color = primaryFg, fontSize = TextSize.Item, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
             )
         }
         if (showTurnOption) {
@@ -626,8 +625,7 @@ internal fun PermissionBottomSheetCard(
             ) {
                 BasicText(
                     text = stringResource(R.string.ui_control_allow_turn),
-                    style = Mono.copy(color = primaryFg, fontSize = TextSize.Item, fontWeight = FontWeight.SemiBold),
-                    textAlign = TextAlign.Center,
+                    style = Mono.copy(color = primaryFg, fontSize = TextSize.Item, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center),
                 )
             }
         }
@@ -643,8 +641,7 @@ internal fun PermissionBottomSheetCard(
         ) {
             BasicText(
                 text = stringResource(R.string.ui_control_cancel),
-                style = Mono.copy(color = Color.White, fontSize = TextSize.Item, fontWeight = FontWeight.Medium),
-                textAlign = TextAlign.Center,
+                style = Mono.copy(color = Color.White, fontSize = TextSize.Item, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
             )
         }
     }
