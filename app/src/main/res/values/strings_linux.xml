@@ -383,4 +383,18 @@
     <string name="linux_secure_capture_off">secure capture: off</string>
     <string name="linux_ui_keep_screen_on">ui awake: on</string>
     <string name="linux_ui_keep_screen_off">ui awake: off</string>
+    <string name="linux_ui_confirm_per_app">ui prompt: per app</string>
+    <string name="linux_ui_confirm_always">ui prompt: always</string>
+    <string name="linux_ui_confirm_off">ui prompt: off</string>
+    <string name="linux_ui_overlay_on">ui glow: on</string>
+    <string name="linux_ui_overlay_off">ui glow: off</string>
+    <string name="ui_control_title">%1$s · phone control</string>
+    <string name="ui_control_message">allow %1$s to control \"%2$s\" for this task? step: %3$s</string>
+    <string name="ui_control_remaining">%1$d s remaining · no response will not allow an action</string>
+    <string name="ui_control_allow_once">allow once</string>
+    <string name="ui_control_allow_turn">allow this turn</string>
+    <string name="ui_control_cancel">cancel</string>
+    <string name="ui_control_return">back</string>
+    <string name="ui_control_stop">stop</string>
+    <string name="ui_control_active">controlling %1$s</string>
 </resources>

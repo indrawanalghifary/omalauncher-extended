@@ -18,6 +18,7 @@ import dev.omalauncher.App
 import dev.omalauncher.DesktopActivity
 import dev.omalauncher.SpotlightActivity
 import dev.omalauncher.SpotlightOverlay
+import dev.omalauncher.ui.UiControlOverlay
 import dev.omalauncher.ui.voice.VoiceOverlay
 
 class ScreenLock : AccessibilityService() {
@@ -28,6 +29,7 @@ class ScreenLock : AccessibilityService() {
     override fun onServiceConnected() {
         connected = this
         VoiceOverlay.onAccessibilityBound(applicationContext)
+        UiControlOverlay.onAccessibilityBound(applicationContext)
     }
 
     @MainThread
@@ -35,6 +37,7 @@ class ScreenLock : AccessibilityService() {
         if (connected === this) {
             connected = null
             VoiceOverlay.onAccessibilityUnbound(applicationContext)
+            UiControlOverlay.onAccessibilityUnbound(applicationContext)
         }
         return super.onUnbind(intent)
     }
@@ -44,6 +47,7 @@ class ScreenLock : AccessibilityService() {
         if (connected === this) {
             connected = null
             VoiceOverlay.onAccessibilityUnbound(applicationContext)
+            UiControlOverlay.onAccessibilityUnbound(applicationContext)
         }
         super.onDestroy()
     }

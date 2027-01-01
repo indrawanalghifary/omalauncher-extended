@@ -9,6 +9,7 @@ import android.util.Log
 import dev.omalauncher.HostBridgeConfirmActivity
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.StyleStore
+import dev.omalauncher.ui.UiControlOverlay
 import dev.omalauncher.wayland.Native
 import java.io.EOFException
 import java.io.FileInputStream
@@ -81,7 +82,9 @@ class PhoneBridge(
     private val scope: CoroutineScope,
     private val openSpotlight: () -> Unit = {},
     private val shouldKeepAwake: () -> Boolean = { false },
-    private val onUiInteraction: (openingApp: Boolean) -> Unit = {},
+    private val onUiInteraction: suspend (openingApp: Boolean, action: String, source: String, targetPkg: String, summary: String) -> UiControlSession.PermissionChoice = { _, _, _, _, _ -> UiControlSession.PermissionChoice.ALLOW_ONCE },
+    private val onSetCaptureHidden: (hidden: Boolean) -> Unit = {},
+    private val onStopUiControl: () -> Unit = {},
 ) {
     private val inbox = File(proot.runtimeDir, "phone")
     private val socketFile = File(proot.runtimeDir, "phone.sock")
@@ -690,32 +693,50 @@ class PhoneBridge(
                         mapOf(
                             "allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]),
                             "keepScreenOn" to bool(style.style[Style.LINUX_UI_KEEP_SCREEN_ON]),
+                            "uiConfirm" to Str(style.style[Style.LINUX_UI_CONFIRM]),
+                            "uiOverlay" to bool(style.style[Style.LINUX_UI_OVERLAY]),
                             "awake" to bool(uiWakeLock?.isHeld == true),
                         ),
                     ),
                 )
+            "stop" -> {
+                withContext(Dispatchers.Main) { onStopUiControl() }
+                Answer.Ok(Obj(mapOf("stopped" to bool(true))))
+            }
             "interact" -> {
-                val openingApp = args.getOrNull(1)?.equals("open", ignoreCase = true) == true
-                val keepSetting = style.style[Style.LINUX_UI_KEEP_SCREEN_ON]
-                val held =
-                    if (explicitUiAwake && uiWakeLock?.isHeld == true) {
-                        true
-                    } else if (keepSetting || shouldKeepAwake()) {
-                        setUiAwake(true, DEFAULT_UI_AWAKE_SECONDS, explicit = false)
-                    } else {
-                        uiWakeLock?.isHeld == true
-                    }
-                withContext(Dispatchers.Main) { onUiInteraction(openingApp) }
-                Answer.Ok(
-                    Obj(
-                        mapOf(
-                            "allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]),
-                            "keepScreenOn" to bool(keepSetting),
-                            "awake" to bool(held),
-                            "overlay" to bool(VoiceOverlay.isShowing),
+                val action = args.getOrNull(1).orEmpty().ifEmpty { "action" }
+                val openingApp = action.equals("open", ignoreCase = true)
+                val source = args.getOrNull(2).orEmpty().ifEmpty { "terminal" }
+                val targetPkg = args.getOrNull(3).orEmpty()
+                val summary = args.drop(4).joinToString(" ").trim()
+                val choice = onUiInteraction(openingApp, action, source, targetPkg, summary)
+                if (choice == UiControlSession.PermissionChoice.CANCEL) {
+                    Answer.Denied("user declined UI control")
+                } else {
+                    val keepSetting = style.style[Style.LINUX_UI_KEEP_SCREEN_ON]
+                    val held =
+                        if (explicitUiAwake && uiWakeLock?.isHeld == true) {
+                            true
+                        } else if (keepSetting || shouldKeepAwake() || style.style[Style.LINUX_UI_OVERLAY]) {
+                            setUiAwake(true, DEFAULT_UI_AWAKE_SECONDS, explicit = false)
+                        } else {
+                            uiWakeLock?.isHeld == true
+                        }
+                    Answer.Ok(
+                        Obj(
+                            mapOf(
+                                "allowed" to bool(true),
+                                "choice" to Str(choice.name.lowercase()),
+                                "allowSecureCapture" to bool(style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]),
+                                "keepScreenOn" to bool(keepSetting),
+                                "uiConfirm" to Str(style.style[Style.LINUX_UI_CONFIRM]),
+                                "uiOverlay" to bool(style.style[Style.LINUX_UI_OVERLAY]),
+                                "awake" to bool(held),
+                                "overlay" to bool(VoiceOverlay.isShowing || UiControlOverlay.isShowing),
+                            ),
                         ),
-                    ),
-                )
+                    )
+                }
             }
             "awake" ->
                 when (args.getOrNull(1)?.lowercase()) {
@@ -735,17 +756,23 @@ class PhoneBridge(
             "overlay" ->
                 when (args.getOrNull(1)?.lowercase()) {
                     "hide" -> {
-                        withContext(Dispatchers.Main) { VoiceOverlay.setOverlayHidden(true) }
-                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                        withContext(Dispatchers.Main) {
+                            VoiceOverlay.setOverlayHidden(true)
+                            onSetCaptureHidden(true)
+                        }
+                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing || UiControlOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     }
                     "show" -> {
-                        withContext(Dispatchers.Main) { VoiceOverlay.setOverlayHidden(false) }
-                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                        withContext(Dispatchers.Main) {
+                            VoiceOverlay.setOverlayHidden(false)
+                            onSetCaptureHidden(false)
+                        }
+                        Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing || UiControlOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     }
-                    null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
+                    null, "", "status" -> Answer.Ok(Obj(mapOf("showing" to bool(VoiceOverlay.isShowing || UiControlOverlay.isShowing), "hidden" to bool(VoiceOverlay.isHidden))))
                     else -> Answer.Usage("ui overlay: hide, show, or status")
                 }
-            else -> Answer.Usage("ui: overlay <hide|show|status>, awake <on|off|pulse|status>, interact [open|action], policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus>")
+            else -> Answer.Usage("ui: overlay <hide|show|status>, awake <on|off|pulse|status>, interact [open|action|wait] [source] [pkg] [summary], stop, policy, or run via omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus>")
         }
 
     internal sealed class Answer(

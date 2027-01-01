@@ -302,4 +302,18 @@
     <string name="linux_secure_capture_off">보안 캡처: 꺼짐</string>
     <string name="linux_ui_keep_screen_on">UI 화면 유지: 켜짐</string>
     <string name="linux_ui_keep_screen_off">UI 화면 유지: 꺼짐</string>
+    <string name="linux_ui_confirm_per_app">ui 확인: 앱별</string>
+    <string name="linux_ui_confirm_always">ui 확인: 항상</string>
+    <string name="linux_ui_confirm_off">ui 확인: 끔</string>
+    <string name="linux_ui_overlay_on">ui 글로우: 켬</string>
+    <string name="linux_ui_overlay_off">ui 글로우: 끔</string>
+    <string name="ui_control_title">%1$s · 휴대전화 제어</string>
+    <string name="ui_control_message">이 작업에서 %1$s 이(가) \"%2$s\"을(를) 제어하도록 허용할까요? 단계: %3$s</string>
+    <string name="ui_control_remaining">%1$d초 남음 · 응답하지 않으면 작업이 허용되지 않습니다</string>
+    <string name="ui_control_allow_once">한 번 허용</string>
+    <string name="ui_control_allow_turn">이번 턴 허용</string>
+    <string name="ui_control_cancel">취소</string>
+    <string name="ui_control_return">돌아가기</string>
+    <string name="ui_control_stop">중지</string>
+    <string name="ui_control_active">%1$s 제어 중</string>
 </resources>

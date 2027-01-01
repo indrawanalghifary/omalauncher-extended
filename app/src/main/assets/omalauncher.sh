@@ -74,7 +74,7 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
-       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus|overlay|awake|policy> [...]
+       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus|overlay|awake|stop|policy> [...]
                                   direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
@@ -266,7 +266,7 @@ if [ "$1" = ui ] && [ "${2-}" = ocr ]; then
   esac
   exit 0
 fi
-if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ] && [ "${2-}" != interact ]; then
+if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ] && [ "${2-}" != interact ] && [ "${2-}" != stop ]; then
   if ! command -v android-su >/dev/null 2>&1; then
     echo "omalauncher: ui requires KernelSU root (android-su)" >&2
     exit 3
@@ -288,17 +288,51 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
   ui_self() {
     if [ -x "$0" ]; then "$0" "$@" 2>/dev/null; else bash "$0" "$@" 2>/dev/null; fi || true
   }
-  ui_interact_mode=action
-  [ "$ui_sub" = open-uri ] && ui_interact_mode=open
-  ui_policy=$(ui_self ui interact "$ui_interact_mode")
-  if [ -z "$ui_policy" ]; then
-    ui_policy=$(ui_self ui policy)
-    if printf '%s' "$ui_policy" | grep -qE '"keepScreenOn"[[:space:]]*:[[:space:]]*true'; then
-      ui_self ui awake pulse >/dev/null
+  ui_self_rc() {
+    if [ -x "$0" ]; then "$0" "$@" 2>/dev/null; else bash "$0" "$@" 2>/dev/null; fi
+  }
+  ui_detect_agent() {
+    if [ -n "${OMA_AGENT-}" ]; then
+      printf '%s' "$OMA_AGENT"
+      return
     fi
-  fi
-  ui_shell_quote() {
-    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+    local pid=${PPID:-} depth=0 comm cmdline base tok matched=
+    while [ -n "$pid" ] && [ "$pid" -gt 1 ] && [ "$depth" -lt 6 ]; do
+      comm=
+      cmdline=
+      [ -r "/proc/$pid/comm" ] && read -r comm <"/proc/$pid/comm" 2>/dev/null || true
+      [ -r "/proc/$pid/cmdline" ] && cmdline=$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | cut -c1-160) || true
+      for tok in $comm $cmdline; do
+        base=${tok##*/}
+        case "$base" in
+          agy | antigravity) matched=agy; break 2 ;;
+          opencode) matched=opencode; break 2 ;;
+          codex) matched=codex; break 2 ;;
+          claude) matched=claude; break 2 ;;
+          omp) matched=omp; break 2 ;;
+          hermes) matched=hermes; break 2 ;;
+          grok) matched=grok; break 2 ;;
+          copilot) matched=copilot; break 2 ;;
+          cursor | cursor-agent) matched=cursor; break 2 ;;
+          crush) matched=crush; break 2 ;;
+          kimi) matched=kimi; break 2 ;;
+          qwen) matched=qwen; break 2 ;;
+          kilo) matched=kilo; break 2 ;;
+          kiro) matched=kiro; break 2 ;;
+          devin) matched=devin; break 2 ;;
+          mcode) matched=mcode; break 2 ;;
+          amp) matched=amp; break 2 ;;
+          commandcode) matched=commandcode; break 2 ;;
+        esac
+      done
+      if [ -r "/proc/$pid/stat" ]; then
+        pid=$(sed 's/.*) //' "/proc/$pid/stat" 2>/dev/null | awk '{print $2}' || true)
+      else
+        break
+      fi
+      depth=$((depth + 1))
+    done
+    printf '%s' "${matched:-terminal}"
   }
   ui_window_info() {
     local dump focus focus_app pkg app_pkg secure=0
@@ -324,6 +358,39 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
     UI_PKG=${pkg:-unknown}
     UI_FOCUSED_APP=${app_pkg:-unknown}
     UI_SECURE=$secure
+  }
+  ui_interact_mode=action
+  case "$ui_sub" in
+    open-uri) ui_interact_mode=open ;;
+    wait-focus) ui_interact_mode=wait ;;
+  esac
+  ui_agent=$(ui_detect_agent)
+  ui_target=${ui_expect-}
+  if [ -z "$ui_target" ]; then
+    if [ "$ui_sub" = open-uri ]; then
+      ui_target=${2-}
+    elif [ "$ui_interact_mode" = action ]; then
+      ui_window_info
+      ui_target=$UI_PKG
+      [ "$ui_target" = unknown ] && ui_target=
+    fi
+  fi
+  ui_summary="$ui_sub $*"
+  ui_summary=$(printf '%s' "$ui_summary" | cut -c1-120)
+  ui_policy=$(ui_self_rc ui interact "$ui_interact_mode" "$ui_agent" "$ui_target" "$ui_summary")
+  ui_interact_rc=$?
+  if [ "$ui_interact_rc" -eq 3 ]; then
+    printf 'status=denied focus=%s reason=user_declined\n' "${ui_target:-unknown}"
+    exit 3
+  fi
+  if [ -z "$ui_policy" ]; then
+    ui_policy=$(ui_self ui policy)
+    if printf '%s' "$ui_policy" | grep -qE '"keepScreenOn"[[:space:]]*:[[:space:]]*true'; then
+      ui_self ui awake pulse >/dev/null
+    fi
+  fi
+  ui_shell_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
   }
   ui_matches_expect() {
     local want=$1
@@ -501,8 +568,17 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
       else
         ui_window_info
       fi
+      overlay_was_shown=0
+      if printf '%s' "$ui_policy" | grep -qE '"overlay"[[:space:]]*:[[:space:]]*true'; then
+        ui_self ui overlay hide >/dev/null
+        overlay_was_shown=1
+        sleep 0.08
+      fi
       log=$(android-su -c "rm -f '$host_xml'; ss_pid=\$(pidof system_server | awk '{print \$1}'); if [ -n \"\$ss_pid\" ] && [ -r \"/proc/\$ss_pid/environ\" ]; then eval \"\$(tr '\\0' '\\n' < \"/proc/\$ss_pid/environ\" | grep -E '^(BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH|ANDROID_ART_ROOT|ANDROID_I18N_ROOT|ANDROID_TZDATA_ROOT)=' | sed 's/^/export /')\"; fi; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
       rc=$?
+      if [ "$overlay_was_shown" -eq 1 ]; then
+        ui_self ui overlay show >/dev/null
+      fi
       if ! android-su -c "[ -s '$host_xml' ]"; then
         android-su -c "rm -f '$host_xml'" >/dev/null 2>&1 || true
         reason=$(printf '%s' "$log" | tr '\r\n' ' ' | sed 's/  */ /g' | cut -c1-120)

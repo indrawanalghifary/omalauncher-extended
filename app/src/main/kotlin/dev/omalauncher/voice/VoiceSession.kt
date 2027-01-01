@@ -214,6 +214,22 @@ class VoiceSession(
     val isActive get() = busy || approvals.isNotEmpty()
     var onIdle: (() -> Unit)? = null
 
+    var onExternalPermissionAnswer: ((allow: Boolean, always: Boolean) -> Boolean)? = null
+
+    fun hasExternalPermission(): Boolean = externalPermissionPending
+
+    @Volatile private var externalPermissionPending = false
+
+    fun setExternalPermissionPending(pending: Boolean) {
+        externalPermissionPending = pending
+    }
+
+    fun announceExternalPermission(promptText: String) {
+        if (!isActive && screens == 0) return
+        lastSpokenAt = System.currentTimeMillis()
+        say(promptText)
+    }
+
     var approveAll by mutableStateOf(false)
         private set
 
@@ -416,6 +432,21 @@ class VoiceSession(
                 else -> answer(a.id, false, instead = said)
             }
             return
+        }
+        if (externalPermissionPending) {
+            val handled =
+                when {
+                    ALWAYS.containsMatchIn(said) -> onExternalPermissionAnswer?.invoke(true, true) == true
+                    YES.containsMatchIn(said) -> onExternalPermissionAnswer?.invoke(true, false) == true
+                    NO.matches(said) -> onExternalPermissionAnswer?.invoke(false, false) == true
+                    else -> false
+                }
+            if (handled) {
+                if (kept) keptEarly = true
+                transcript += Entry("you", said)
+                saveTranscript()
+                return
+            }
         }
         if (process?.isAlive != true) start()
         if (process == null) return

@@ -248,4 +248,18 @@
     <string name="linux_secure_capture_off">安全截图: 关</string>
     <string name="linux_ui_keep_screen_on">UI常亮: 开</string>
     <string name="linux_ui_keep_screen_off">UI常亮: 关</string>
+    <string name="linux_ui_confirm_per_app">界面授权：按应用</string>
+    <string name="linux_ui_confirm_always">界面授权：始终</string>
+    <string name="linux_ui_confirm_off">界面授权：关闭</string>
+    <string name="linux_ui_overlay_on">界面光效：开</string>
+    <string name="linux_ui_overlay_off">界面光效：关</string>
+    <string name="ui_control_title">%1$s · 手机控制</string>
+    <string name="ui_control_message">允许 %1$s 在此任务中控制“%2$s”？步骤：%3$s</string>
+    <string name="ui_control_remaining">剩余 %1$d 秒 · 无响应将不会允许操作</string>
+    <string name="ui_control_allow_once">仅允许一次</string>
+    <string name="ui_control_allow_turn">允许本轮</string>
+    <string name="ui_control_cancel">取消</string>
+    <string name="ui_control_return">返回</string>
+    <string name="ui_control_stop">停止</string>
+    <string name="ui_control_active">正在控制 %1$s</string>
 </resources>

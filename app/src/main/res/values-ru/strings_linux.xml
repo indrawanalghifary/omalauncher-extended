@@ -263,4 +263,18 @@
     <string name="linux_secure_capture_off">защищённый экран: выкл</string>
     <string name="linux_ui_keep_screen_on">экран ui: вкл</string>
     <string name="linux_ui_keep_screen_off">экран ui: выкл</string>
+    <string name="linux_ui_confirm_per_app">запрос ui: по приложениям</string>
+    <string name="linux_ui_confirm_always">запрос ui: всегда</string>
+    <string name="linux_ui_confirm_off">запрос ui: выкл</string>
+    <string name="linux_ui_overlay_on">подсветка ui: вкл</string>
+    <string name="linux_ui_overlay_off">подсветка ui: выкл</string>
+    <string name="ui_control_title">%1$s · управление телефоном</string>
+    <string name="ui_control_message">разрешить %1$s управлять \"%2$s\" для этой задачи? шаг: %3$s</string>
+    <string name="ui_control_remaining">осталось %1$d с · без ответа действие не будет разрешено</string>
+    <string name="ui_control_allow_once">разрешить один раз</string>
+    <string name="ui_control_allow_turn">разрешить на этот ход</string>
+    <string name="ui_control_cancel">отмена</string>
+    <string name="ui_control_return">назад</string>
+    <string name="ui_control_stop">стоп</string>
+    <string name="ui_control_active">управление %1$s</string>
 </resources>

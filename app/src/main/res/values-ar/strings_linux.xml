@@ -327,4 +327,18 @@
     <string name="linux_secure_capture_off">التقاط آمن: إيقاف</string>
     <string name="linux_ui_keep_screen_on">إبقاء الشاشة: تشغيل</string>
     <string name="linux_ui_keep_screen_off">إبقاء الشاشة: إيقاف</string>
+    <string name="linux_ui_confirm_per_app">طلب واجهة المستخدم: لكل تطبيق</string>
+    <string name="linux_ui_confirm_always">طلب واجهة المستخدم: دائمًا</string>
+    <string name="linux_ui_confirm_off">طلب واجهة المستخدم: إيقاف</string>
+    <string name="linux_ui_overlay_on">توهج التحكم: تشغيل</string>
+    <string name="linux_ui_overlay_off">توهج التحكم: إيقاف</string>
+    <string name="ui_control_title">%1$s · التحكم بالهاتف</string>
+    <string name="ui_control_message">السماح لـ %1$s بالتحكم في \"%2$s\" لهذه المهمة؟ الخطوة: %3$s</string>
+    <string name="ui_control_remaining">متبقي %1$d ث · عدم الرد لن يسمح بالإجراء</string>
+    <string name="ui_control_allow_once">سماح مرة واحدة</string>
+    <string name="ui_control_allow_turn">سماح لهذه الجلسة</string>
+    <string name="ui_control_cancel">إلغاء</string>
+    <string name="ui_control_return">رجوع</string>
+    <string name="ui_control_stop">إيقاف</string>
+    <string name="ui_control_active">جارٍ التحكم في %1$s</string>
 </resources>

@@ -257,4 +257,18 @@
     <string name="linux_secure_capture_off">cattura sicura: no</string>
     <string name="linux_ui_keep_screen_on">schermo ui attivo: sì</string>
     <string name="linux_ui_keep_screen_off">schermo ui attivo: no</string>
+    <string name="linux_ui_confirm_per_app">richiesta ui: per app</string>
+    <string name="linux_ui_confirm_always">richiesta ui: sempre</string>
+    <string name="linux_ui_confirm_off">richiesta ui: disattivata</string>
+    <string name="linux_ui_overlay_on">bagliore ui: attivo</string>
+    <string name="linux_ui_overlay_off">bagliore ui: disattivo</string>
+    <string name="ui_control_title">%1$s · controllo del telefono</string>
+    <string name="ui_control_message">consentire a %1$s di controllare \"%2$s\" per questa attività? passo: %3$s</string>
+    <string name="ui_control_remaining">%1$d s rimanenti · nessuna risposta non consentirà azioni</string>
+    <string name="ui_control_allow_once">consenti una volta</string>
+    <string name="ui_control_allow_turn">consenti questo turno</string>
+    <string name="ui_control_cancel">annulla</string>
+    <string name="ui_control_return">indietro</string>
+    <string name="ui_control_stop">ferma</string>
+    <string name="ui_control_active">controllo di %1$s</string>
 </resources>

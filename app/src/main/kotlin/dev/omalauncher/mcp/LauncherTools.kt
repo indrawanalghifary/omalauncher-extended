@@ -6,6 +6,7 @@ import android.net.Uri
 import dev.omalauncher.R
 import dev.omalauncher.Runtime
 import dev.omalauncher.linux.Proot
+import dev.omalauncher.linux.UiControlSession
 import dev.omalauncher.storage.LauncherData
 import dev.omalauncher.system.postNotification
 import dev.omalauncher.theme.StyleFile
@@ -309,19 +310,26 @@ class LauncherTools(
     }
 
     private fun launchApp(key: String): JSONObject {
-        val ok =
+        val target =
             main {
                 val all = allApps(runtime)
-                val hit = all.firstOrNull { it.key == key || it.key == "a:$key" || it.key.startsWith("a:$key/") }
-                if (hit != null) {
-                    hit.open(runtime)
-                    true
-                } else {
-                    false
-                }
+                all.firstOrNull { it.key == key || it.key == "a:$key" || it.key.startsWith("a:$key/") }
+            } ?: throw ToolError("app not found: $key")
+        val targetPkg = target.key.removePrefix("a:").substringBefore('/')
+        val decision =
+            runBlocking {
+                runtime.authorizeUiInteraction(
+                    openingApp = true,
+                    action = "open",
+                    source = "mcp",
+                    targetPkg = targetPkg,
+                    summary = "launch ${target.label}",
+                )
             }
-        if (!ok) throw ToolError("app not found: $key")
-        runtime.onAiUiInteraction(openingApp = true)
+        if (decision == UiControlSession.PermissionChoice.CANCEL) {
+            throw ToolError("user declined opening app: ${target.label}")
+        }
+        main { target.open(runtime) }
         return JSONObject().put("launched", key)
     }
 
@@ -333,6 +341,20 @@ class LauncherTools(
         if (clean.isEmpty()) throw ToolError("empty uri")
         val uri = runCatching { Uri.parse(clean) }.getOrElse { throw ToolError("invalid uri: $clean") }
         if (uri.scheme.isNullOrBlank()) throw ToolError("uri missing scheme: $clean")
+        val targetPkg = pkg?.trim().orEmpty().ifEmpty { uri.host.orEmpty() }
+        val decision =
+            runBlocking {
+                runtime.authorizeUiInteraction(
+                    openingApp = true,
+                    action = "open",
+                    source = "mcp",
+                    targetPkg = targetPkg,
+                    summary = "open $clean",
+                )
+            }
+        if (decision == UiControlSession.PermissionChoice.CANCEL) {
+            throw ToolError("user declined opening uri: $clean")
+        }
         val intent =
             Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -346,7 +368,6 @@ class LauncherTools(
                 }.getOrDefault(false)
             }
         if (!ok) throw ToolError("no app handled uri: $clean")
-        runtime.onAiUiInteraction(openingApp = true)
         return JSONObject().put("opened", clean).apply {
             if (!pkg.isNullOrBlank()) put("package", pkg.trim())
         }

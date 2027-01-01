@@ -253,4 +253,18 @@
     <string name="linux_secure_capture_off">sichere aufnahme: aus</string>
     <string name="linux_ui_keep_screen_on">ui wach: an</string>
     <string name="linux_ui_keep_screen_off">ui wach: aus</string>
+    <string name="linux_ui_confirm_per_app">ui-abfrage: pro app</string>
+    <string name="linux_ui_confirm_always">ui-abfrage: immer</string>
+    <string name="linux_ui_confirm_off">ui-abfrage: aus</string>
+    <string name="linux_ui_overlay_on">ui-leuchten: ein</string>
+    <string name="linux_ui_overlay_off">ui-leuchten: aus</string>
+    <string name="ui_control_title">%1$s · telefonsteuerung</string>
+    <string name="ui_control_message">%1$s erlauben, \"%2$s\" für diese aufgabe zu steuern? schritt: %3$s</string>
+    <string name="ui_control_remaining">noch %1$d s · ohne antwort wird keine aktion erlaubt</string>
+    <string name="ui_control_allow_once">einmal erlauben</string>
+    <string name="ui_control_allow_turn">für diese runde erlauben</string>
+    <string name="ui_control_cancel">abbrechen</string>
+    <string name="ui_control_return">zurück</string>
+    <string name="ui_control_stop">stopp</string>
+    <string name="ui_control_active">steuert %1$s</string>
 </resources>

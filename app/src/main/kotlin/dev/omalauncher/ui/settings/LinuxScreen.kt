@@ -372,6 +372,26 @@ private fun KsuChrootRow(runtime: Runtime) {
                 }
             val allowSecure = runtime.style.style[Style.LINUX_ALLOW_SECURE_CAPTURE]
             val keepAwake = runtime.style.style[Style.LINUX_UI_KEEP_SCREEN_ON]
+            val uiConfirm = runtime.style.style[Style.LINUX_UI_CONFIRM]
+            val nextUiConfirm =
+                when (uiConfirm) {
+                    "per-app" -> "always"
+                    "always" -> "off"
+                    else -> "per-app"
+                }
+            val uiConfirmLabel =
+                when (uiConfirm) {
+                    "always" -> R.string.linux_ui_confirm_always
+                    "off" -> R.string.linux_ui_confirm_off
+                    else -> R.string.linux_ui_confirm_per_app
+                }
+            val uiConfirmColor =
+                when (uiConfirm) {
+                    "off" -> Palette.red
+                    "always" -> Palette.green
+                    else -> Palette.accent
+                }
+            val uiOverlay = runtime.style.style[Style.LINUX_UI_OVERLAY]
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BracketAction(
                     stringResource(userModeLabel),
@@ -407,6 +427,20 @@ private fun KsuChrootRow(runtime: Runtime) {
                     Modifier.passesKeys(),
                 ) {
                     runtime.style.update { it.with(Style.LINUX_UI_KEEP_SCREEN_ON, !keepAwake) }
+                }
+                BracketAction(
+                    stringResource(uiConfirmLabel),
+                    uiConfirmColor,
+                    Modifier.passesKeys(),
+                ) {
+                    runtime.style.update { it.with(Style.LINUX_UI_CONFIRM, nextUiConfirm) }
+                }
+                BracketAction(
+                    stringResource(if (uiOverlay) R.string.linux_ui_overlay_on else R.string.linux_ui_overlay_off),
+                    if (uiOverlay) Palette.green else Palette.muted,
+                    Modifier.passesKeys(),
+                ) {
+                    runtime.style.update { it.with(Style.LINUX_UI_OVERLAY, !uiOverlay) }
                 }
             }
         }

@@ -252,4 +252,18 @@
     <string name="linux_secure_capture_off">güvenli yakalama: kapalı</string>
     <string name="linux_ui_keep_screen_on">ui ekran açık: açık</string>
     <string name="linux_ui_keep_screen_off">ui ekran açık: kapalı</string>
+    <string name="linux_ui_confirm_per_app">ui onayı: uygulama bazlı</string>
+    <string name="linux_ui_confirm_always">ui onayı: her zaman</string>
+    <string name="linux_ui_confirm_off">ui onayı: kapalı</string>
+    <string name="linux_ui_overlay_on">ui parlama: açık</string>
+    <string name="linux_ui_overlay_off">ui parlama: kapalı</string>
+    <string name="ui_control_title">%1$s · telefon kontrolü</string>
+    <string name="ui_control_message">%1$s bu görev için \"%2$s\" uygulamasını kontrol etsin mi? adım: %3$s</string>
+    <string name="ui_control_remaining">%1$d sn kaldı · yanıt verilmezse eyleme izin verilmez</string>
+    <string name="ui_control_allow_once">bir kez izin ver</string>
+    <string name="ui_control_allow_turn">bu tur için izin ver</string>
+    <string name="ui_control_cancel">iptal</string>
+    <string name="ui_control_return">geri</string>
+    <string name="ui_control_stop">durdur</string>
+    <string name="ui_control_active">%1$s kontrol ediliyor</string>
 </resources>

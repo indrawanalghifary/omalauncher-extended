@@ -1,5 +1,6 @@
 package dev.omalauncher
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -36,6 +37,7 @@ import dev.omalauncher.linux.LinuxDns
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.OpenBridge
 import dev.omalauncher.linux.PhoneBridge
+import dev.omalauncher.linux.UiControlSession
 import dev.omalauncher.linux.ComputerLink
 import dev.omalauncher.linux.DeviceSync
 import dev.omalauncher.linux.Pacman
@@ -62,6 +64,7 @@ import dev.omalauncher.ui.home.TerminalTiles
 import dev.omalauncher.ui.terminal.TerminalWindows
 import dev.omalauncher.terminal.TerminalLibrary
 import dev.omalauncher.ui.WindowManager
+import dev.omalauncher.ui.UiControlOverlay
 import dev.omalauncher.ui.bitmapMask
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.ui.decodeImageIcon
@@ -81,18 +84,23 @@ import dev.omalauncher.widgets.runtime.Dictation
 import dev.omalauncher.widgets.runtime.PhoneLocation
 import dev.omalauncher.widgets.runtime.PhoneCalendar
 import dev.omalauncher.widgets.runtime.NotificationDots
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import dev.omalauncher.apps.AndroidAppCatalog
@@ -155,10 +163,32 @@ class Runtime(
                 scope,
                 openSpotlight = { openSpotlight() },
                 shouldKeepAwake = { voiceSession.isInitialized() && voice.isActive },
-                onUiInteraction = { openingApp -> maybeShowVoiceOverlayForUi(openingApp) },
+                onUiInteraction = { openingApp, action, source, targetPkg, summary ->
+                    authorizeUiInteraction(openingApp, action, source, targetPkg, summary)
+                },
+                onSetCaptureHidden = { hidden -> uiControl.setCaptureHidden(hidden) },
+                onStopUiControl = { stopUiControl() },
             )
         }
     private val phoneBridge: PhoneBridge by phoneBridgeLazy
+
+    val uiControl =
+        UiControlSession().also { session ->
+            UiControlOverlay.setCallbacks(
+                onReturn = { returnToSourceActivity() },
+                onStop = { stopUiControl() },
+            )
+            session.onChanged = { snap ->
+                scope.launch(Dispatchers.Main) {
+                    applyUiControlSnapshot(snap)
+                }
+            }
+        }
+    private val uiPromptMutex = Mutex()
+    @Volatile private var pendingUiDeferred: CompletableDeferred<UiControlSession.PermissionChoice>? = null
+    @Volatile private var activeSourceActivity: WeakReference<Activity>? = null
+    @Volatile private var lastHiddenSourceTaskId: Int? = null
+    private var uiIdleJob: Job? = null
 
     /** Computers linked through the Omarchy plugin, over SSH to the guest. */
     val computerLink: ComputerLink by lazy { ComputerLink(context, proot, widgets, themes, scope, { deviceSync.devices.isNotEmpty() }).also { it.onPauseChanged = { deviceSync.pauseChanged() } } }
@@ -171,7 +201,16 @@ class Runtime(
         lazy {
             VoiceSession(context, proot, agents, speaker).also {
                 it.onIdle = {
-                    if (phoneBridgeLazy.isInitialized()) phoneBridge.releaseAutoUiAwake()
+                    if (phoneBridgeLazy.isInitialized() && !uiControl.snapshot().active) phoneBridge.releaseAutoUiAwake()
+                }
+                it.onExternalPermissionAnswer = { allow, always ->
+                    val choice =
+                        when {
+                            !allow -> UiControlSession.PermissionChoice.CANCEL
+                            always -> UiControlSession.PermissionChoice.ALLOW_THIS_TURN
+                            else -> UiControlSession.PermissionChoice.ALLOW_ONCE
+                        }
+                    answerPendingUiPermission(choice)
                 }
             }
         }
@@ -1007,10 +1046,163 @@ class Runtime(
     fun toggleVoiceOverlay(displayId: Int = Display.DEFAULT_DISPLAY): Boolean =
         dev.omalauncher.ui.voice.VoiceOverlay.toggle(context, this, displayId)
 
-    fun onAiUiInteraction(openingApp: Boolean = false) {
+    fun registerSourceActivity(activity: Activity) {
+        activeSourceActivity = WeakReference(activity)
+        lastHiddenSourceTaskId = activity.taskId
+    }
+
+    fun unregisterSourceActivity(activity: Activity) {
+        if (activeSourceActivity?.get() === activity) {
+            activeSourceActivity = null
+        }
+    }
+
+    private fun hideSourceActivityForUi() {
+        if (!style.style[Style.LINUX_UI_OVERLAY]) return
+        val act = activeSourceActivity?.get() ?: return
+        if (act.isFinishing || act.isDestroyed) return
+        lastHiddenSourceTaskId = act.taskId
+        runCatching { act.moveTaskToBack(true) }
+    }
+
+    fun returnToSourceActivity() {
+        val taskId = lastHiddenSourceTaskId
+        stopUiControl()
+        if (taskId != null) {
+            val am = context.getSystemService(ActivityManager::class.java)
+            val found = am?.appTasks?.firstOrNull { runCatching { it.taskInfo?.taskId }.getOrNull() == taskId }
+            if (found != null && runCatching { found.moveToFront() }.isSuccess) return
+        }
+        terminalWindows.windows.lastOrNull()?.let { bringTaskToFront(it.id) }
+    }
+
+    fun stopUiControl() {
+        uiIdleJob?.cancel()
+        uiIdleJob = null
+        pendingUiDeferred?.complete(UiControlSession.PermissionChoice.CANCEL)
+        pendingUiDeferred = null
+        HostBridgeConfirmActivity.completePending(UiControlSession.PermissionChoice.CANCEL)
+        uiControl.stop()
+        if (phoneBridgeLazy.isInitialized()) phoneBridge.releaseAutoUiAwake()
+    }
+
+    private fun answerPendingUiPermission(choice: UiControlSession.PermissionChoice): Boolean {
+        val deferred = pendingUiDeferred ?: return false
+        val done = deferred.complete(choice)
+        if (done) HostBridgeConfirmActivity.completePending(choice)
+        return done
+    }
+
+    private fun applyUiControlSnapshot(snap: UiControlSession.Snapshot) {
+        val overlayEnabled = style.style[Style.LINUX_UI_OVERLAY]
+        val waiting = snap.pendingPrompt != null
+        UiControlOverlay.update(
+            context = context,
+            snapshot = snap,
+            showOverlay = overlayEnabled,
+            onChoice = { choice -> answerPendingUiPermission(choice) },
+        )
+        dev.omalauncher.ui.voice.VoiceOverlay.syncUiControlState(
+            active = snap.active || waiting,
+            permissionPending = waiting,
+        )
+        if (voiceSession.isInitialized()) {
+            voice.setExternalPermissionPending(waiting)
+        }
+        scheduleUiIdleExpiry(snap)
+    }
+
+    private fun scheduleUiIdleExpiry(snap: UiControlSession.Snapshot) {
+        uiIdleJob?.cancel()
+        uiIdleJob = null
+        if (!snap.active || snap.pendingPrompt != null) return
+        val waitMs = uiControl.remainingIdleMs()
+        if (waitMs <= 0L) return
+        uiIdleJob =
+            scope.launch(Dispatchers.Main) {
+                delay(waitMs)
+                if (uiControl.expireIfIdle() && phoneBridgeLazy.isInitialized()) {
+                    phoneBridge.releaseAutoUiAwake()
+                }
+            }
+    }
+
+    private fun resolveAppLabel(pkg: String): String {
+        val clean = pkg.trim()
+        if (clean.isEmpty() || clean == "unknown" || clean == "android") return "Android"
+        val pm = context.packageManager
+        return runCatching {
+            val info = pm.getApplicationInfo(clean, 0)
+            pm.getApplicationLabel(info).toString().takeIf { it.isNotBlank() }
+        }.getOrNull() ?: clean
+    }
+
+    suspend fun authorizeUiInteraction(
+        openingApp: Boolean,
+        action: String = if (openingApp) "open" else "action",
+        source: String = "terminal",
+        targetPkg: String = "",
+        summary: String = "",
+    ): UiControlSession.PermissionChoice {
         val keep = style.style[Style.LINUX_UI_KEEP_SCREEN_ON] || (voiceSession.isInitialized() && voice.isActive)
         if (keep) phoneBridge.setUiAwake(true, explicit = false)
-        scope.launch(Dispatchers.Main) { maybeShowVoiceOverlayForUi(openingApp) }
+        val effectivePkg = targetPkg.trim().ifEmpty { "android" }
+        val targetLabel = resolveAppLabel(effectivePkg)
+        val effectiveSummary = summary.trim().ifEmpty { action }
+        val policy = style.style[Style.LINUX_UI_CONFIRM]
+        val needPrompt = uiControl.shouldPrompt(policy, effectivePkg, action)
+        withContext(Dispatchers.Main) {
+            if (openingApp || activeSourceActivity?.get() != null) {
+                hideSourceActivityForUi()
+            }
+            maybeShowVoiceOverlayForUi(openingApp)
+        }
+        if (!needPrompt) {
+            uiControl.touchLease(source, effectivePkg, targetLabel, effectiveSummary)
+            return UiControlSession.PermissionChoice.ALLOW_ONCE
+        }
+        return uiPromptMutex.withLock {
+            if (!uiControl.shouldPrompt(policy, effectivePkg, action)) {
+                uiControl.touchLease(source, effectivePkg, targetLabel, effectiveSummary)
+                return@withLock UiControlSession.PermissionChoice.ALLOW_ONCE
+            }
+            val request = uiControl.beginPrompt(source, effectivePkg, targetLabel, effectiveSummary)
+            val deferred = CompletableDeferred<UiControlSession.PermissionChoice>()
+            pendingUiDeferred = deferred
+            if (voiceSession.isInitialized() && voice.isActive) {
+                withContext(Dispatchers.Main) {
+                    voice.announceExternalPermission(context.getString(R.string.ui_control_message, request.source, request.targetLabel, request.summary))
+                }
+            }
+            val choice =
+                try {
+                    val canOverlay = withContext(Dispatchers.Main) { UiControlOverlay.canShow(context) }
+                    if (canOverlay) {
+                        withTimeoutOrNull(request.timeoutMs) { deferred.await() } ?: UiControlSession.PermissionChoice.CANCEL
+                    } else {
+                        val fallback =
+                            HostBridgeConfirmActivity.requestUi(
+                                context = context,
+                                source = request.source,
+                                targetLabel = request.targetLabel,
+                                summary = request.summary,
+                                timeoutMs = request.timeoutMs,
+                            )
+                        if (deferred.isCompleted) deferred.await() else fallback
+                    }
+                } finally {
+                    if (pendingUiDeferred === deferred) pendingUiDeferred = null
+                }
+            uiControl.completePrompt(request.id, choice)
+            if (choice == UiControlSession.PermissionChoice.CANCEL && phoneBridgeLazy.isInitialized()) {
+                phoneBridge.releaseAutoUiAwake()
+            }
+            choice
+        }
+    }
+
+    fun onAiUiInteraction(openingApp: Boolean = false) {
+        scope.launch { authorizeUiInteraction(openingApp = openingApp, source = "mcp") }
     }
 
     private fun maybeShowVoiceOverlayForUi(openingApp: Boolean) {

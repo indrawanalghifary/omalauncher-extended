@@ -317,4 +317,18 @@
     <string name="linux_secure_capture_off">bezpieczne zrzuty: wył.</string>
     <string name="linux_ui_keep_screen_on">ekran ui włączony: tak</string>
     <string name="linux_ui_keep_screen_off">ekran ui włączony: nie</string>
+    <string name="linux_ui_confirm_per_app">pytanie ui: na aplikację</string>
+    <string name="linux_ui_confirm_always">pytanie ui: zawsze</string>
+    <string name="linux_ui_confirm_off">pytanie ui: wył.</string>
+    <string name="linux_ui_overlay_on">poświata ui: wł.</string>
+    <string name="linux_ui_overlay_off">poświata ui: wył.</string>
+    <string name="ui_control_title">%1$s · sterowanie telefonem</string>
+    <string name="ui_control_message">zezwolić %1$s na sterowanie \"%2$s\" w tym zadaniu? krok: %3$s</string>
+    <string name="ui_control_remaining">pozostało %1$d s · brak odpowiedzi nie zezwoli na akcję</string>
+    <string name="ui_control_allow_once">zezwól raz</string>
+    <string name="ui_control_allow_turn">zezwól w tej turze</string>
+    <string name="ui_control_cancel">anuluj</string>
+    <string name="ui_control_return">wróć</string>
+    <string name="ui_control_stop">zatrzymaj</string>
+    <string name="ui_control_active">sterowanie %1$s</string>
 </resources>

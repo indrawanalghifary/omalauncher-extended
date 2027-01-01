@@ -248,4 +248,18 @@
     <string name="linux_secure_capture_off">tangkap aman: mati</string>
     <string name="linux_ui_keep_screen_on">layar ui hidup: aktif</string>
     <string name="linux_ui_keep_screen_off">layar ui hidup: mati</string>
+    <string name="linux_ui_confirm_per_app">izin ui: per aplikasi</string>
+    <string name="linux_ui_confirm_always">izin ui: selalu</string>
+    <string name="linux_ui_confirm_off">izin ui: mati</string>
+    <string name="linux_ui_overlay_on">glow ui: nyala</string>
+    <string name="linux_ui_overlay_off">glow ui: mati</string>
+    <string name="ui_control_title">%1$s · kontrol ponsel</string>
+    <string name="ui_control_message">izinkan %1$s mengontrol \"%2$s\" untuk tugas ini? langkah: %3$s</string>
+    <string name="ui_control_remaining">%1$d dtk tersisa · tanpa respons aksi tidak akan diizinkan</string>
+    <string name="ui_control_allow_once">izinkan sekali</string>
+    <string name="ui_control_allow_turn">izinkan giliran ini</string>
+    <string name="ui_control_cancel">batal</string>
+    <string name="ui_control_return">kembali</string>
+    <string name="ui_control_stop">berhenti</string>
+    <string name="ui_control_active">mengontrol %1$s</string>
 </resources>

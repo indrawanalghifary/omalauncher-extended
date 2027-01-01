@@ -247,4 +247,18 @@
     <string name="linux_secure_capture_off">セキュア撮影: オフ</string>
     <string name="linux_ui_keep_screen_on">UI画面オン維持: オン</string>
     <string name="linux_ui_keep_screen_off">UI画面オン維持: オフ</string>
+    <string name="linux_ui_confirm_per_app">ui確認: アプリごと</string>
+    <string name="linux_ui_confirm_always">ui確認: 毎回</string>
+    <string name="linux_ui_confirm_off">ui確認: オフ</string>
+    <string name="linux_ui_overlay_on">uiグロー: オン</string>
+    <string name="linux_ui_overlay_off">uiグロー: オフ</string>
+    <string name="ui_control_title">%1$s · 端末操作</string>
+    <string name="ui_control_message">%1$s にこのタスクで \"%2$s\" の操作を許可しますか？手順: %3$s</string>
+    <string name="ui_control_remaining">残り %1$d 秒 · 無応答の場合は操作を許可しません</string>
+    <string name="ui_control_allow_once">1回だけ許可</string>
+    <string name="ui_control_allow_turn">このターンを許可</string>
+    <string name="ui_control_cancel">キャンセル</string>
+    <string name="ui_control_return">戻る</string>
+    <string name="ui_control_stop">停止</string>
+    <string name="ui_control_active">%1$s を操作中</string>
 </resources>

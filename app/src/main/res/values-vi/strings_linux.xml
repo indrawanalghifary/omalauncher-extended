@@ -262,4 +262,18 @@
     <string name="linux_secure_capture_off">chụp bảo mật: tắt</string>
     <string name="linux_ui_keep_screen_on">giữ sáng màn hình ui: bật</string>
     <string name="linux_ui_keep_screen_off">giữ sáng màn hình ui: tắt</string>
+    <string name="linux_ui_confirm_per_app">hỏi quyền ui: theo ứng dụng</string>
+    <string name="linux_ui_confirm_always">hỏi quyền ui: luôn luôn</string>
+    <string name="linux_ui_confirm_off">hỏi quyền ui: tắt</string>
+    <string name="linux_ui_overlay_on">viền sáng ui: bật</string>
+    <string name="linux_ui_overlay_off">viền sáng ui: tắt</string>
+    <string name="ui_control_title">%1$s · điều khiển điện thoại</string>
+    <string name="ui_control_message">cho phép %1$s điều khiển \"%2$s\" cho tác vụ này? bước: %3$s</string>
+    <string name="ui_control_remaining">còn %1$d giây · không phản hồi sẽ không cho phép thao tác</string>
+    <string name="ui_control_allow_once">cho phép một lần</string>
+    <string name="ui_control_allow_turn">cho phép lượt này</string>
+    <string name="ui_control_cancel">hủy</string>
+    <string name="ui_control_return">quay lại</string>
+    <string name="ui_control_stop">dừng</string>
+    <string name="ui_control_active">đang điều khiển %1$s</string>
 </resources>

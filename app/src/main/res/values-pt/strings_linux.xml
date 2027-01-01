@@ -258,4 +258,18 @@
     <string name="linux_secure_capture_off">captura segura: não</string>
     <string name="linux_ui_keep_screen_on">tela ui ativa: sim</string>
     <string name="linux_ui_keep_screen_off">tela ui ativa: não</string>
+    <string name="linux_ui_confirm_per_app">aviso ui: por app</string>
+    <string name="linux_ui_confirm_always">aviso ui: sempre</string>
+    <string name="linux_ui_confirm_off">aviso ui: desligado</string>
+    <string name="linux_ui_overlay_on">brilho ui: ligado</string>
+    <string name="linux_ui_overlay_off">brilho ui: desligado</string>
+    <string name="ui_control_title">%1$s · controle do telefone</string>
+    <string name="ui_control_message">permitir que %1$s controle \"%2$s\" nesta tarefa? etapa: %3$s</string>
+    <string name="ui_control_remaining">%1$d s restantes · sem resposta nenhuma ação será permitida</string>
+    <string name="ui_control_allow_once">permitir uma vez</string>
+    <string name="ui_control_allow_turn">permitir este turno</string>
+    <string name="ui_control_cancel">cancelar</string>
+    <string name="ui_control_return">voltar</string>
+    <string name="ui_control_stop">parar</string>
+    <string name="ui_control_active">controlando %1$s</string>
 </resources>

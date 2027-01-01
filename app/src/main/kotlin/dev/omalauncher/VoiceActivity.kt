@@ -55,6 +55,7 @@ class VoiceActivity : InstantActivity() {
         if (isFinishing || shown) return
         shown = true
         isForeground = true
+        runtime.registerSourceActivity(this)
         runtime.voice.opened()
     }
 
@@ -62,6 +63,7 @@ class VoiceActivity : InstantActivity() {
         if (shown) {
             shown = false
             isForeground = false
+            runtime.unregisterSourceActivity(this)
             runtime.voice.closed()
         }
         super.onStop()

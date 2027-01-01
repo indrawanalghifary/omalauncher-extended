@@ -262,4 +262,18 @@
     <string name="linux_secure_capture_off">захищений екран: вимк</string>
     <string name="linux_ui_keep_screen_on">екран ui: увімк</string>
     <string name="linux_ui_keep_screen_off">екран ui: вимк</string>
+    <string name="linux_ui_confirm_per_app">запит ui: для кожної програми</string>
+    <string name="linux_ui_confirm_always">запит ui: завжди</string>
+    <string name="linux_ui_confirm_off">запит ui: вимк</string>
+    <string name="linux_ui_overlay_on">підсвітка ui: увімк</string>
+    <string name="linux_ui_overlay_off">підсвітка ui: вимк</string>
+    <string name="ui_control_title">%1$s · керування телефоном</string>
+    <string name="ui_control_message">дозволити %1$s керувати \"%2$s\" для цього завдання? крок: %3$s</string>
+    <string name="ui_control_remaining">залишилось %1$d с · без відповіді дію не буде дозволено</string>
+    <string name="ui_control_allow_once">дозволити один раз</string>
+    <string name="ui_control_allow_turn">дозволити на цей хід</string>
+    <string name="ui_control_cancel">скасувати</string>
+    <string name="ui_control_return">назад</string>
+    <string name="ui_control_stop">стоп</string>
+    <string name="ui_control_active">керування %1$s</string>
 </resources>

@@ -151,6 +151,24 @@ object VoiceOverlay {
     var windowFocused by mutableStateOf(false)
         private set
 
+    var collapsedForPermission by mutableStateOf(false)
+        private set
+
+    var uiControlActive by mutableStateOf(false)
+        private set
+
+    var uiPermissionPending by mutableStateOf(false)
+        private set
+
+    fun syncUiControlState(
+        active: Boolean,
+        permissionPending: Boolean,
+    ) {
+        uiControlActive = active
+        uiPermissionPending = permissionPending
+        collapsedForPermission = permissionPending
+    }
+
     fun canShow(context: Context): Boolean =
         ScreenLock.serviceContext != null ||
             (context.declares(Manifest.permission.SYSTEM_ALERT_WINDOW) && Settings.canDrawOverlays(context))
@@ -726,7 +744,16 @@ private fun VoiceOverlayContent(
     }
 
     LaunchedEffect(session.approvals.size) {
-        if (session.approvals.isNotEmpty() && !expanded) expanded = true
+        if (session.approvals.isNotEmpty() && !expanded && !VoiceOverlay.collapsedForPermission) expanded = true
+    }
+
+    LaunchedEffect(VoiceOverlay.collapsedForPermission) {
+        if (VoiceOverlay.collapsedForPermission && expanded) {
+            typing = false
+            pickingModel = false
+            pickingAgent = false
+            expanded = false
+        }
     }
 
     val yellow = Palette.named("yellow") ?: Palette.accent
@@ -762,9 +789,10 @@ private fun VoiceOverlayContent(
 
     val orbColor =
         when {
-            session.approvals.isNotEmpty() -> yellow
+            session.approvals.isNotEmpty() || VoiceOverlay.uiPermissionPending -> yellow
             speech.listening -> Palette.accent
             speaker.speaking -> Palette.accent
+            VoiceOverlay.uiControlActive -> Palette.accent
             busy -> Palette.green
             else -> Palette.muted
         }

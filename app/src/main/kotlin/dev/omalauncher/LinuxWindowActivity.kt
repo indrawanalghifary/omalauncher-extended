@@ -502,6 +502,7 @@ class LinuxWindowActivity : InstantActivity() {
     override fun onResume() {
         super.onResume()
         runtime.desktop.registerForegroundHost(currentDisplayId(), this)
+        runtime.registerSourceActivity(this)
         window?.let(runtime.wm::focus)
         if (terminal != null) takeKeyboard()
         runtime.keyboard.imagePicker = imagePicker
@@ -579,6 +580,7 @@ class LinuxWindowActivity : InstantActivity() {
         shortcuts.reset()
         if (runtime.keyboard.onPreImeKey === preImeHandler) runtime.keyboard.onPreImeKey = { false }
         runtime.desktop.unregisterForegroundHost(this)
+        runtime.unregisterSourceActivity(this)
         runtime.keyboard.releaseHeld()
         if (runtime.keyboard.imagePicker === imagePicker) runtime.keyboard.imagePicker = null
         asks.paused(runtime)
