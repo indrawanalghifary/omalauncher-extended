@@ -55,7 +55,7 @@ class Speaker(
             context,
             chunk = { main.post { if (speaking) words++ } },
             done = { main.post(::finished) },
-            failed = { main.post { problem = CANT_READ } },
+            failed = { msg -> main.post { problem = msg?.takeIf { it.isNotBlank() } ?: CANT_READ } },
         )
 
     private fun supertonicLanguage(locale: Locale = this.locale) = AppLanguage.short(locale.language).takeIf { SupertonicModel.used(context, it) }

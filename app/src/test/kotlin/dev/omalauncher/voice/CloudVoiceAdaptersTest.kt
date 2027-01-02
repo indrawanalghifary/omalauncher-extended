@@ -65,6 +65,36 @@ class CloudVoiceAdaptersTest {
         assertEquals("Token dg-key", tts.http.headers["Authorization"])
         assertEquals("mp3", tts.fileExtension)
         assertEquals("Test", JSONObject(String(tts.http.body!!, Charsets.UTF_8)).getString("text"))
+
+        val fluxFromV1 =
+            CloudVoiceAdapters.buildTtsRequest(
+                CloudProvider.Deepgram,
+                cfg.copy(ttsBaseUrl = "https://api.deepgram.com/v1", ttsModel = "flux-dewi-id"),
+                "Halo",
+                1.0f,
+                Locale("in", "ID"),
+            )
+        assertEquals("https://api.deepgram.com/v2/speak?model=flux-dewi-id&encoding=mp3", fluxFromV1.http.url)
+
+        val fluxFromV2 =
+            CloudVoiceAdapters.buildTtsRequest(
+                CloudProvider.Deepgram,
+                cfg.copy(ttsBaseUrl = "https://api.deepgram.com/v2", ttsModel = "flux-fajar-id"),
+                "Halo",
+                1.0f,
+                Locale("in", "ID"),
+            )
+        assertEquals("https://api.deepgram.com/v2/speak?model=flux-fajar-id&encoding=mp3", fluxFromV2.http.url)
+
+        val auraFromV2 =
+            CloudVoiceAdapters.buildTtsRequest(
+                CloudProvider.Deepgram,
+                cfg.copy(ttsBaseUrl = "https://api.deepgram.com/v2", ttsModel = "aura-2-thalia-en"),
+                "Hello",
+                1.0f,
+                Locale.US,
+            )
+        assertEquals("https://api.deepgram.com/v1/speak?model=aura-2-thalia-en&encoding=mp3", auraFromV2.http.url)
     }
 
     @Test

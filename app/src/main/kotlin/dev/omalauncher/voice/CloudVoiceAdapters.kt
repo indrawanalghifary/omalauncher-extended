@@ -560,7 +560,14 @@ internal object CloudVoiceAdapters {
                     if (base.endsWith("/speak") || base.contains("/speak?")) {
                         base
                     } else {
-                        "$base/speak?model=${urlEncode(model)}&encoding=mp3"
+                        val isFlux = model.lowercase(Locale.ROOT).startsWith("flux-")
+                        val dgBase =
+                            when {
+                                isFlux && base.endsWith("/v1") -> base.removeSuffix("/v1") + "/v2"
+                                !isFlux && base.endsWith("/v2") -> base.removeSuffix("/v2") + "/v1"
+                                else -> base
+                            }
+                        "$dgBase/speak?model=${urlEncode(model)}&encoding=mp3"
                     }
                 val payload = JSONObject().put("text", text).toString()
                 val headers =

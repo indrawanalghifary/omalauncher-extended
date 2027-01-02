@@ -468,7 +468,7 @@ internal class CloudTts(
     private val context: Context,
     private val chunk: () -> Unit,
     private val done: () -> Unit,
-    private val failed: () -> Unit,
+    private val failed: (String?) -> Unit,
 ) {
     private val executor = Executors.newSingleThreadExecutor()
     private val generation = AtomicInteger(0)
@@ -519,16 +519,17 @@ internal class CloudTts(
                 return
             }
             if (res.code !in 200..299) {
-                Log.w(TAG, "${config.ttsProvider.label} TTS failed: ${parseApiError(res.code, res.text())}")
+                val msg = parseApiError(res.code, res.text())
+                Log.w(TAG, "${config.ttsProvider.label} TTS failed: $msg")
                 file.delete()
-                failed()
+                failed("${config.ttsProvider.label} TTS: $msg")
                 done()
                 return
             }
             val audioBytes = CloudVoiceAdapters.decodeTtsAudio(request, res.body)
             if (audioBytes.isEmpty()) {
                 file.delete()
-                failed()
+                failed("${config.ttsProvider.label} TTS returned empty audio")
                 done()
                 return
             }
@@ -542,7 +543,7 @@ internal class CloudTts(
             Log.w(TAG, "${config.ttsProvider.label} TTS error: ${e.message}")
             file.delete()
             if (gen == generation.get()) {
-                failed()
+                failed(e.message?.let { "${config.ttsProvider.label} TTS: $it" })
                 done()
             }
         } finally {
@@ -589,8 +590,8 @@ internal class CloudTts(
                     lock.wait(250)
                 }
             }
-        } catch (_: Exception) {
-            if (gen == generation.get()) failed()
+        } catch (e: Exception) {
+            if (gen == generation.get()) failed(e.message)
         } finally {
             runCatching {
                 if (mp.isPlaying) mp.stop()
