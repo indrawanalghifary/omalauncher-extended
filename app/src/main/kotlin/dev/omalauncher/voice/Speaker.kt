@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -39,8 +40,68 @@ class Speaker(
     var speaking by mutableStateOf(false)
         private set
 
+    var highlight by mutableStateOf<SpeechHighlight?>(null)
+        private set
+
     var problem by mutableStateOf<String?>(null)
         private set
+
+    private val utteranceTexts = HashMap<String, String>()
+    private var clipText: String? = null
+    private var clipStartMs = 0L
+    private var clipDurationMs = 0L
+    private val wordTick =
+        object : Runnable {
+            override fun run() {
+                val text = clipText ?: return
+                if (!speaking || clipDurationMs <= 0L) {
+                    clipText = null
+                    return
+                }
+                val elapsed = (SystemClock.elapsedRealtime() - clipStartMs).coerceAtLeast(0L)
+                val fraction = (elapsed.toFloat() / clipDurationMs.toFloat()).coerceIn(0f, 1f)
+                val range = SpeechHighlighter.wordRangeAtFraction(text, fraction)
+                if (range != null) {
+                    highlight = SpeechHighlight(text, range.first, range.last + 1)
+                }
+                if (elapsed < clipDurationMs) {
+                    main.postDelayed(this, WORD_TICK_MS)
+                }
+            }
+        }
+
+    private fun startClipHighlight(
+        text: String,
+        durationMs: Long,
+    ) {
+        main.removeCallbacks(wordTick)
+        if (!speaking || text.isBlank()) return
+        if (durationMs <= 0L) {
+            clipText = null
+            clipDurationMs = 0L
+            highlight = SpeechHighlight(text, 0, text.length, isChunk = true)
+            return
+        }
+        clipText = text
+        clipStartMs = SystemClock.elapsedRealtime()
+        clipDurationMs = durationMs
+        val first = SpeechHighlighter.wordRangeAtFraction(text, 0f)
+        highlight =
+            if (first != null) {
+                SpeechHighlight(text, first.first, first.last + 1)
+            } else {
+                SpeechHighlight(text, 0, text.length, isChunk = true)
+            }
+        main.postDelayed(wordTick, WORD_TICK_MS)
+    }
+
+    private fun clearHighlight() {
+        main.removeCallbacks(wordTick)
+        clipText = null
+        clipDurationMs = 0L
+        utteranceTexts.clear()
+        highlight = null
+    }
 
     private val supertonic =
         SherpaVoice(
@@ -48,6 +109,7 @@ class Speaker(
             chunk = { main.post { if (speaking) words++ } },
             done = { main.post(::finished) },
             failed = { main.post { problem = CANT_READ } },
+            clipStarted = { text, durationMs -> main.post { startClipHighlight(text, durationMs) } },
         )
 
     private val cloudTts =
@@ -56,6 +118,7 @@ class Speaker(
             chunk = { main.post { if (speaking) words++ } },
             done = { main.post(::finished) },
             failed = { msg -> main.post { problem = msg?.takeIf { it.isNotBlank() } ?: CANT_READ } },
+            clipStarted = { text, durationMs -> main.post { startClipHighlight(text, durationMs) } },
         )
 
     private fun supertonicLanguage(locale: Locale = this.locale) = AppLanguage.short(locale.language).takeIf { SupertonicModel.used(context, it) }
@@ -125,6 +188,7 @@ class Speaker(
         waiting.clear()
         queued = 0
         speaking = false
+        clearHighlight()
         tts?.stop()
         supertonic.stop()
         cloudTts.stop()
@@ -166,10 +230,21 @@ class Speaker(
                             start: Int,
                             end: Int,
                             frame: Int,
-                        ) = main.post { if (speaking) words++ }.let {}
+                        ) = main.post {
+                            if (speaking) {
+                                words++
+                                val text = id?.let(utteranceTexts::get)
+                                if (text != null && end > start) {
+                                    main.removeCallbacks(wordTick)
+                                    clipText = null
+                                    highlight = SpeechHighlight(text, start, end)
+                                }
+                            }
+                        }.let {}
 
                         override fun onDone(id: String?) =
                             main.post {
+                                id?.let(utteranceTexts::remove)
                                 problem = null
                                 finished()
                             }.let {}
@@ -177,6 +252,7 @@ class Speaker(
                         @Deprecated("Deprecated in Java")
                         override fun onError(id: String?) =
                             main.post {
+                                id?.let(utteranceTexts::remove)
                                 problem = CANT_READ
                                 finished()
                             }.let {}
@@ -184,7 +260,10 @@ class Speaker(
                         override fun onStop(
                             id: String?,
                             interrupted: Boolean,
-                        ) = main.post(::finished).let {}
+                        ) = main.post {
+                            id?.let(utteranceTexts::remove)
+                            finished()
+                        }.let {}
                     },
                 )
                 ready = true
@@ -197,7 +276,10 @@ class Speaker(
 
     private fun finished() {
         queued = (queued - 1).coerceAtLeast(0)
-        if (queued == 0 && waiting.isEmpty()) speaking = false
+        if (queued == 0 && waiting.isEmpty()) {
+            speaking = false
+            clearHighlight()
+        }
     }
 
     fun use(
@@ -271,8 +353,11 @@ class Speaker(
     private fun say(text: String) {
         apply()
         queued++
+        val id = "s${next++}"
+        utteranceTexts[id] = text
         // Refused (the engine went away): no progress callback comes for it, so it's done now.
-        if (tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "s${next++}") != TextToSpeech.SUCCESS) {
+        if (tts?.speak(text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) {
+            utteranceTexts.remove(id)
             problem = CANT_READ
             finished()
         }
@@ -280,6 +365,7 @@ class Speaker(
 
     private companion object {
         const val TAG = "speaker"
+        const val WORD_TICK_MS = 60L
         const val NO_ENGINE = "no text-to-speech on this phone: replies aren't read aloud"
         const val CANT_READ = "text-to-speech couldn't read the reply; is a voice for its language installed?"
     }

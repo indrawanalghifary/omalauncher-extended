@@ -27,6 +27,7 @@ internal class SherpaVoice(
     private val chunk: () -> Unit,
     private val done: () -> Unit,
     private val failed: () -> Unit,
+    private val clipStarted: (String, Long) -> Unit = { _, _ -> },
 ) {
     private class Job(
         val text: String,
@@ -156,7 +157,7 @@ internal class SherpaVoice(
                     },
             )
         val samples = trim(audio.samples, rate, ends(job.text))
-        if (job.generation == generation && samples.isNotEmpty()) pieces += Piece(samples, rate, job.generation, job.rate)
+        if (job.generation == generation && samples.isNotEmpty()) pieces += Piece(samples, rate, job.generation, job.rate, job.text)
         Log.i(TAG, "${job.text.length} characters: ${samples.size * 1000L / rate} ms of speech in ${SystemClock.elapsedRealtime() - began} ms")
         return rate
     }
@@ -180,6 +181,7 @@ internal class SherpaVoice(
         val rate: Int,
         val generation: Int,
         val speed: Float = 1f,
+        val text: String = "",
     )
 
     private val pieces = LinkedBlockingQueue<Piece>()
@@ -233,6 +235,11 @@ internal class SherpaVoice(
             val lead = FloatArray(piece.rate * LEAD_MS / 1000)
             out.write(lead, 0, lead.size, AudioTrack.WRITE_BLOCKING)
             written += lead.size
+        }
+        if (piece.text.isNotEmpty()) {
+            val speed = piece.speed.coerceAtLeast(0.25f)
+            val durationMs = (samples.size * 1000.0 / (piece.rate * speed)).toLong().coerceAtLeast(1L)
+            clipStarted(piece.text, durationMs)
         }
         val step = piece.rate / 4
         var at = 0

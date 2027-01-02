@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1258,7 +1259,8 @@ private fun VoiceOverlayContent(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(entries) { e ->
+                val activeAgentIdx = if (speaker.speaking && speaker.highlight != null) entries.indexOfLast { it.who == "agent" } else -1
+                itemsIndexed(entries) { idx, e ->
                     val bg =
                         when (e.who) {
                             "you", "hearing" -> Palette.background
@@ -1271,8 +1273,10 @@ private fun VoiceOverlayContent(
                             else -> Palette.foreground
                         }
                     val text = if (e.who == "you-image" || e.who == "image") e.text.substringAfterLast('|').substringAfterLast('/') else e.text
+                    val h = if (idx == activeAgentIdx) speaker.highlight else null
+                    val annotated = rememberHighlightedSpeech(text, h)
                     BasicText(
-                        text,
+                        annotated,
                         Modifier.fillMaxWidth().clip(LauncherStyle.shape(6.dp)).background(bg).padding(horizontal = 6.dp, vertical = 4.dp),
                         style = Mono.copy(color = color, fontSize = TextSize.Small),
                         maxLines = 6,

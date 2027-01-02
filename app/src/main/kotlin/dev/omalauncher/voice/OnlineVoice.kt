@@ -480,6 +480,7 @@ internal class CloudTts(
     private val chunk: () -> Unit,
     private val done: () -> Unit,
     private val failed: (String?) -> Unit,
+    private val clipStarted: (String, Long) -> Unit = { _, _ -> },
 ) {
     private sealed interface ClipResult {
         data class Ready(
@@ -538,7 +539,7 @@ internal class CloudTts(
             when (result) {
                 is ClipResult.Ready -> {
                     pendingFiles.remove(result.file)
-                    playFile(result.file, gen)
+                    playFile(result.file, text, gen)
                 }
                 is ClipResult.Error -> {
                     failed(result.message)
@@ -628,6 +629,7 @@ internal class CloudTts(
 
     private fun playFile(
         file: File,
+        text: String,
         gen: Int,
     ) {
         val lock = Object()
@@ -658,6 +660,7 @@ internal class CloudTts(
             }
             mp.prepare()
             if (gen != generation.get()) return
+            clipStarted(text, mp.duration.toLong())
             chunk()
             mp.start()
             synchronized(lock) {

@@ -138,6 +138,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -156,6 +159,8 @@ import dev.omalauncher.Runtime
 import dev.omalauncher.voice.CloudProvider
 import dev.omalauncher.voice.OnlineVoiceStore
 import dev.omalauncher.voice.Parakeet
+import dev.omalauncher.voice.SpeechHighlight
+import dev.omalauncher.voice.SpeechHighlighter
 import dev.omalauncher.voice.SttMode
 import dev.omalauncher.voice.TtsMode
 import dev.omalauncher.voice.ModelFiles
@@ -496,7 +501,11 @@ fun VoiceScreen(
                         ) {
                             val entries = items()
                             val newest = entries.size - session.transcript.size
-                            items(entries.size, key = { i -> if (i < newest) entries[i].who else entries.size - 1 - i }) { i -> Message(entries[i], bitmaps, onErase = speech::erase) { viewing = it } }
+                            val activeAgentIdx = if (speaker.speaking && speaker.highlight != null) entries.indexOfFirst { it.who == "agent" } else -1
+                            items(entries.size, key = { i -> if (i < newest) entries[i].who else entries.size - 1 - i }) { i ->
+                                val h = if (i == activeAgentIdx) speaker.highlight else null
+                                Message(entries[i], bitmaps, highlight = h, onErase = speech::erase) { viewing = it }
+                            }
                         }
                     }
                     val touch = remember { MutableInteractionSource() }
@@ -1484,9 +1493,33 @@ private fun Hearing(
 }
 
 @Composable
+internal fun rememberHighlightedSpeech(
+    text: String,
+    highlight: SpeechHighlight?,
+    highlightBg: Color = Palette.accent.copy(alpha = 0.28f),
+    highlightFg: Color = Palette.foreground,
+): AnnotatedString =
+    remember(text, highlight, highlightBg, highlightFg) {
+        val range = SpeechHighlighter.findRange(text, highlight)
+        if (range == null) {
+            AnnotatedString(text)
+        } else {
+            buildAnnotatedString {
+                append(text)
+                addStyle(
+                    SpanStyle(background = highlightBg, color = highlightFg),
+                    start = range.first.coerceIn(0, text.length),
+                    end = (range.last + 1).coerceIn(0, text.length),
+                )
+            }
+        }
+    }
+
+@Composable
 private fun Message(
     e: VoiceSession.Entry,
     bitmaps: MutableMap<String, ImageBitmap>,
+    highlight: SpeechHighlight? = null,
     onErase: () -> Unit,
     onImage: (String) -> Unit,
 ) {
@@ -1524,7 +1557,15 @@ private fun Message(
                 SelectionContainer { BasicText(name, style = Mono.copy(color = Palette.muted, fontSize = TextSize.Small)) }
             }
         }
-        else -> SelectionContainer { BasicText(e.text.ifBlank { "…" }, Modifier.fillMaxWidth(), style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Item)) }
+        else ->
+            SelectionContainer {
+                if (e.text.isBlank()) {
+                    BasicText("…", Modifier.fillMaxWidth(), style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Item))
+                } else {
+                    val text = rememberHighlightedSpeech(e.text, highlight)
+                    BasicText(text, Modifier.fillMaxWidth(), style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Item))
+                }
+            }
     }
 }
 
