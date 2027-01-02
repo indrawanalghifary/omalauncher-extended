@@ -196,4 +196,8 @@
     <string name="voice_cloud_stt_url">STT API URL</string>
     <string name="voice_cloud_tts_url">TTS API URL</string>
     <string name="voice_cloud_key_required">API 키가 필요합니다. 설정 전까지 대체 방식을 사용합니다</string>
+    <string name="voice_mode_off">끄기</string>
+    <string name="voice_on">켜기</string>
+    <string name="voice_speak_when_typing">입력 시에도 읽기</string>
+    <string name="voice_review_stt">전송 전 STT 확인</string>
 </resources>

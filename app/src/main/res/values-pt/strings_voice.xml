@@ -156,4 +156,8 @@
     <string name="voice_cloud_stt_url">URL da API STT</string>
     <string name="voice_cloud_tts_url">URL da API TTS</string>
     <string name="voice_cloud_key_required">chave API obrigatória; usando alternativa até definir</string>
+    <string name="voice_mode_off">desativado</string>
+    <string name="voice_on">ativado</string>
+    <string name="voice_speak_when_typing">ler ao digitar</string>
+    <string name="voice_review_stt">revisar STT antes de enviar</string>
 </resources>

@@ -63,6 +63,7 @@ class Speaker(
     fun supertonic(language: String) = SupertonicModel.used(context, AppLanguage.short(language))
 
     fun warmUp() {
+        if (OnlineVoiceStore.get(context).ttsMode == TtsMode.Off) return
         if (supertonicLanguage() != null) supertonic.warmUp()
         followPick()
         start()
@@ -94,9 +95,10 @@ class Speaker(
 
     fun speak(text: String) {
         if (text.isBlank()) return
+        val cfg = OnlineVoiceStore.get(context)
+        if (cfg.ttsMode == TtsMode.Off) return
         followPick()
         speaking = true
-        val cfg = OnlineVoiceStore.get(context)
         if (cfg.ttsMode == TtsMode.Cloud && cfg.cloudTtsReady) {
             problem = null
             queued++
@@ -232,7 +234,7 @@ class Speaker(
             }.getOrNull()
         }
 
-    fun reads(locale: Locale) = OnlineVoiceStore.get(context).let { it.ttsMode == TtsMode.Cloud && it.cloudTtsReady } || supertonicLanguage(locale) != null || tts?.takeIf { ready }?.let { runCatching { it.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(true) } ?: true
+    fun reads(locale: Locale) = OnlineVoiceStore.get(context).let { it.ttsMode == TtsMode.Off || (it.ttsMode == TtsMode.Cloud && it.cloudTtsReady) } || supertonicLanguage(locale) != null || tts?.takeIf { ready }?.let { runCatching { it.isLanguageAvailable(locale) >= TextToSpeech.LANG_AVAILABLE }.getOrDefault(true) } ?: true
 
     private var applied: Triple<Locale, String?, Float>? = null
     private var appliedMode: TtsMode? = null

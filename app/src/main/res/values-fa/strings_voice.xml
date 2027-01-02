@@ -197,4 +197,8 @@
     <string name="voice_cloud_stt_url">نشانی API STT</string>
     <string name="voice_cloud_tts_url">نشانی API TTS</string>
     <string name="voice_cloud_key_required">کلید API لازم است؛ تا تنظیم آن از گزینه جایگزین استفاده می‌شود</string>
+    <string name="voice_mode_off">خاموش</string>
+    <string name="voice_on">روشن</string>
+    <string name="voice_speak_when_typing">خواندن هنگام تایپ</string>
+    <string name="voice_review_stt">بازبینی STT پیش از ارسال</string>
 </resources>

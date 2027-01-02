@@ -155,4 +155,8 @@
     <string name="voice_cloud_stt_url">STT-API-URL</string>
     <string name="voice_cloud_tts_url">TTS-API-URL</string>
     <string name="voice_cloud_key_required">API-Schlüssel erforderlich; bis dahin wird Fallback genutzt</string>
+    <string name="voice_mode_off">aus</string>
+    <string name="voice_on">an</string>
+    <string name="voice_speak_when_typing">beim tippen vorlesen</string>
+    <string name="voice_review_stt">STT vor dem senden prüfen</string>
 </resources>

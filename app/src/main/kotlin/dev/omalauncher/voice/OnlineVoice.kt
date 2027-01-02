@@ -47,6 +47,7 @@ enum class TtsMode(
     Auto("auto"),
     AndroidOnline("android_online"),
     Cloud("cloud"),
+    Off("off"),
     ;
 
     companion object {
@@ -57,6 +58,8 @@ enum class TtsMode(
 data class OnlineVoiceConfig(
     val sttMode: SttMode = SttMode.Auto,
     val ttsMode: TtsMode = TtsMode.Auto,
+    val speakWhenTyping: Boolean = false,
+    val reviewStt: Boolean = false,
     val sttProvider: CloudProvider = CloudProvider.OpenAi,
     val ttsProvider: CloudProvider = CloudProvider.OpenAi,
     val providers: Map<CloudProvider, ProviderConfig> = defaultProviders(),
@@ -89,6 +92,8 @@ object OnlineVoiceStore {
     private const val PREFS = "omalauncher_voice_online"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
+    private const val KEY_SPEAK_WHEN_TYPING = "speak_when_typing"
+    private const val KEY_REVIEW_STT = "review_stt"
     private const val KEY_STT_PROVIDER = "stt_provider"
     private const val KEY_TTS_PROVIDER = "tts_provider"
     private const val KEY_BASE_URL = "base_url"
@@ -129,6 +134,8 @@ object OnlineVoiceStore {
         return OnlineVoiceConfig(
             sttMode = SttMode.fromId(prefs.getString(KEY_STT_MODE, null)),
             ttsMode = TtsMode.fromId(prefs.getString(KEY_TTS_MODE, null)),
+            speakWhenTyping = prefs.getBoolean(KEY_SPEAK_WHEN_TYPING, false),
+            reviewStt = prefs.getBoolean(KEY_REVIEW_STT, false),
             sttProvider = CloudProvider.fromId(prefs.getString(KEY_STT_PROVIDER, null)),
             ttsProvider = CloudProvider.fromId(prefs.getString(KEY_TTS_PROVIDER, null)),
             providers = providers,
@@ -148,6 +155,8 @@ object OnlineVoiceStore {
                 .edit()
                 .putString(KEY_STT_MODE, next.sttMode.id)
                 .putString(KEY_TTS_MODE, next.ttsMode.id)
+                .putBoolean(KEY_SPEAK_WHEN_TYPING, next.speakWhenTyping)
+                .putBoolean(KEY_REVIEW_STT, next.reviewStt)
                 .putString(KEY_STT_PROVIDER, next.sttProvider.id)
                 .putString(KEY_TTS_PROVIDER, next.ttsProvider.id)
         for (provider in CloudProvider.entries) {

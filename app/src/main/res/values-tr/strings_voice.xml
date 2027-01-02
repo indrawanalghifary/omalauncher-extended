@@ -155,4 +155,8 @@
     <string name="voice_cloud_stt_url">STT API URL</string>
     <string name="voice_cloud_tts_url">TTS API URL</string>
     <string name="voice_cloud_key_required">API anahtarı gerekli; ayarlanana kadar yedek mod kullanılıyor</string>
+    <string name="voice_mode_off">kapalı</string>
+    <string name="voice_on">açık</string>
+    <string name="voice_speak_when_typing">yazarken oku</string>
+    <string name="voice_review_stt">göndermeden önce STT kontrol et</string>
 </resources>

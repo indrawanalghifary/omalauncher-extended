@@ -520,7 +520,7 @@ class VoiceSession(
     fun type(on: Boolean) {
         if (on == typing) return
         typing = on
-        if (on) speaker.stop()
+        if (on && !OnlineVoiceStore.get(context).speakWhenTyping) speaker.stop()
         saveSettings()
     }
 
@@ -1088,8 +1088,15 @@ class VoiceSession(
         if (final) buffer = ""
     }
 
+    private fun canSpeak(): Boolean {
+        if (hushed) return false
+        val cfg = OnlineVoiceStore.get(context)
+        if (cfg.ttsMode == TtsMode.Off) return false
+        return !typing || cfg.speakWhenTyping
+    }
+
     private fun say(text: String) {
-        if (typing || hushed) return
+        if (!canSpeak()) return
         val clean = spokenText(text)
         if (clean.isEmpty()) return
         speaker.speak(clean)
@@ -1136,7 +1143,7 @@ class VoiceSession(
                     settle()
                 }
                 // Nothing at all since the prompt: OpenCode out of its free quota leaves a prompt hanging without a word.
-                if (turns > 0 && !typing && !hushed && approvals.isEmpty() && !speaker.speaking && toolCount > 0) {
+                if (turns > 0 && canSpeak() && approvals.isEmpty() && !speaker.speaking && toolCount > 0) {
                     val waitMs = if (progressIndex == 0) PROGRESS_FIRST_MS else PROGRESS_REPEAT_MS
                     if (now - maxOf(lastSpokenAt, asked) >= waitMs) sayProgress()
                 }

@@ -154,4 +154,8 @@
     <string name="voice_cloud_stt_url">STT API URL</string>
     <string name="voice_cloud_tts_url">TTS API URL</string>
     <string name="voice_cloud_key_required">API キーが必要です（設定まで代替機能を使用）</string>
+    <string name="voice_mode_off">オフ</string>
+    <string name="voice_on">オン</string>
+    <string name="voice_speak_when_typing">入力時も読み上げ</string>
+    <string name="voice_review_stt">送信前に STT を確認</string>
 </resources>

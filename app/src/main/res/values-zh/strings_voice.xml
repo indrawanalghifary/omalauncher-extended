@@ -154,4 +154,8 @@
     <string name="voice_cloud_stt_url">STT API 地址</string>
     <string name="voice_cloud_tts_url">TTS API 地址</string>
     <string name="voice_cloud_key_required">需要 API 密钥；设置前将使用回退方案</string>
+    <string name="voice_mode_off">关闭</string>
+    <string name="voice_on">开启</string>
+    <string name="voice_speak_when_typing">打字时朗读</string>
+    <string name="voice_review_stt">发送前检查 STT</string>
 </resources>

@@ -154,4 +154,8 @@
     <string name="voice_cloud_stt_url">URL API STT</string>
     <string name="voice_cloud_tts_url">URL API TTS</string>
     <string name="voice_cloud_key_required">kunci API wajib diisi; memakai fallback sampai diatur</string>
+    <string name="voice_mode_off">mati</string>
+    <string name="voice_on">aktif</string>
+    <string name="voice_speak_when_typing">bacakan saat mengetik</string>
+    <string name="voice_review_stt">tinjau hasil STT sebelum kirim</string>
 </resources>

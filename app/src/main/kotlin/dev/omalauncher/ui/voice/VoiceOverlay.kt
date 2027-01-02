@@ -775,7 +775,19 @@ private fun VoiceOverlayContent(
         speaker.stop()
         val after = session.sendAfter.takeIf { it > 0 } ?: OVERLAY_QUIET_STOP_MS
         speech.start(hold = true, quietStop = after, waitStop = OVERLAY_QUIET_STOP_MS) { heard ->
-            if (heard.isNotBlank()) session.ask(heard)
+            val text = heard.trim()
+            if (text.isEmpty()) return@start
+            if (OnlineVoiceStore.get(context).reviewStt) {
+                val base = (editTextRef?.text?.toString() ?: draft).trimEnd()
+                val combined = if (base.isEmpty()) text else "$base $text"
+                draft = combined
+                editTextRef?.setText(combined)
+                editTextRef?.setSelection(combined.length)
+                expanded = true
+                typing = true
+            } else {
+                session.ask(text)
+            }
         }
     }
 
@@ -931,10 +943,14 @@ private fun VoiceOverlayContent(
                             it.copy(
                                 sttMode = next,
                                 ttsMode =
-                                    when (next) {
-                                        SttMode.Auto -> TtsMode.Auto
-                                        SttMode.AndroidOnline -> TtsMode.AndroidOnline
-                                        SttMode.Cloud -> TtsMode.Cloud
+                                    if (it.ttsMode == TtsMode.Off) {
+                                        TtsMode.Off
+                                    } else {
+                                        when (next) {
+                                            SttMode.Auto -> TtsMode.Auto
+                                            SttMode.AndroidOnline -> TtsMode.AndroidOnline
+                                            SttMode.Cloud -> TtsMode.Cloud
+                                        }
                                     },
                             )
                         }

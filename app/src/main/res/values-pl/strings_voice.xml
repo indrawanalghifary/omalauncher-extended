@@ -199,4 +199,8 @@
     <string name="voice_cloud_stt_url">URL API STT</string>
     <string name="voice_cloud_tts_url">URL API TTS</string>
     <string name="voice_cloud_key_required">wymagany klucz API; do czasu ustawienia używana jest opcja zapasowa</string>
+    <string name="voice_mode_off">wył.</string>
+    <string name="voice_on">wł.</string>
+    <string name="voice_speak_when_typing">czytaj podczas pisania</string>
+    <string name="voice_review_stt">sprawdź STT przed wysłaniem</string>
 </resources>

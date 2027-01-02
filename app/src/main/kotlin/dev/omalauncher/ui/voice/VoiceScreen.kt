@@ -17,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -243,7 +244,17 @@ fun VoiceScreen(
         session.hush()
         // Android's recognizers' own end of speech cuts in at a breath.
         val after = session.sendAfter.takeIf { it > 0 } ?: QUIET_STOP_MS
-        speech.start(hold = true, quietStop = after, waitStop = QUIET_STOP_MS) { heard -> if (heard.isNotBlank()) session.ask(heard) }
+        speech.start(hold = true, quietStop = after, waitStop = QUIET_STOP_MS) { heard ->
+            val text = heard.trim()
+            if (text.isEmpty()) return@start
+            if (OnlineVoiceStore.get(context).reviewStt) {
+                val combined = if (draft.text.isBlank()) text else "${draft.text.toString().trimEnd()} $text"
+                draft.setTextAndPlaceCursorAtEnd(combined)
+                session.type(true)
+            } else {
+                session.ask(text)
+            }
+        }
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) listen() }
@@ -1120,7 +1131,7 @@ private fun OnlineVoiceControls() {
     }
 
     Setting(stringResource(R.string.voice_tts_mode)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Chip(stringResource(R.string.voice_mode_auto), if (cfg.ttsMode == TtsMode.Auto) Palette.accent else Palette.muted) {
                 OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.Auto) }
             }
@@ -1129,6 +1140,31 @@ private fun OnlineVoiceControls() {
             }
             Chip(stringResource(R.string.voice_mode_cloud), if (cfg.ttsMode == TtsMode.Cloud) Palette.accent else Palette.muted) {
                 OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.Cloud) }
+            }
+            Chip(stringResource(R.string.voice_mode_off), if (cfg.ttsMode == TtsMode.Off) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(ttsMode = TtsMode.Off) }
+            }
+        }
+    }
+
+    Setting(stringResource(R.string.voice_review_stt)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chip(stringResource(R.string.voice_mode_off), if (!cfg.reviewStt) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(reviewStt = false) }
+            }
+            Chip(stringResource(R.string.voice_on), if (cfg.reviewStt) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(reviewStt = true) }
+            }
+        }
+    }
+
+    Setting(stringResource(R.string.voice_speak_when_typing)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Chip(stringResource(R.string.voice_mode_off), if (!cfg.speakWhenTyping) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(speakWhenTyping = false) }
+            }
+            Chip(stringResource(R.string.voice_on), if (cfg.speakWhenTyping) Palette.accent else Palette.muted) {
+                OnlineVoiceStore.update(context) { it.copy(speakWhenTyping = true) }
             }
         }
     }

@@ -201,4 +201,8 @@
     <string name="voice_cloud_stt_url">رابط STT API</string>
     <string name="voice_cloud_tts_url">رابط TTS API</string>
     <string name="voice_cloud_key_required">مفتاح API مطلوب؛ سيتم استخدام البديل حتى يتم ضبطه</string>
+    <string name="voice_mode_off">إيقاف</string>
+    <string name="voice_on">تشغيل</string>
+    <string name="voice_speak_when_typing">القراءة أثناء الكتابة</string>
+    <string name="voice_review_stt">مراجعة نص STT قبل الإرسال</string>
 </resources>

@@ -265,5 +265,9 @@ class CloudVoiceAdaptersTest {
         val deepgramWithKey = deepgramNoKey.withProviderConfig(CloudProvider.Deepgram) { it.copy(apiKey = "dg-123") }
         assertTrue(deepgramWithKey.cloudSttReady)
         assertTrue(deepgramWithKey.cloudTtsReady)
+
+        assertEquals(TtsMode.Off, TtsMode.fromId("off"))
+        assertFalse(defaultCfg.speakWhenTyping)
+        assertFalse(defaultCfg.reviewStt)
     }
 }
