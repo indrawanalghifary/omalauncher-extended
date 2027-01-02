@@ -21,6 +21,8 @@ import java.io.FileInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -470,12 +472,25 @@ internal class CloudTts(
     private val done: () -> Unit,
     private val failed: (String?) -> Unit,
 ) {
-    private val executor = Executors.newSingleThreadExecutor()
+    private sealed interface ClipResult {
+        data class Ready(
+            val file: File,
+        ) : ClipResult
+
+        data class Error(
+            val message: String?,
+        ) : ClipResult
+
+        data object Cancelled : ClipResult
+    }
+
+    private val fetchExecutor = Executors.newSingleThreadExecutor()
+    private val playExecutor = Executors.newSingleThreadExecutor()
     private val generation = AtomicInteger(0)
+    private val activeConnections = ConcurrentHashMap.newKeySet<HttpURLConnection>()
+    private val pendingFiles = ConcurrentHashMap.newKeySet<File>()
     @Volatile
     private var player: MediaPlayer? = null
-    @Volatile
-    private var connection: HttpURLConnection? = null
     private val tempCounter = AtomicInteger(0)
 
     fun say(
@@ -485,15 +500,51 @@ internal class CloudTts(
         locale: Locale,
     ) {
         val gen = generation.get()
-        executor.execute {
-            if (gen != generation.get()) return@execute
-            synthesizeAndPlay(text, config, speed, locale, gen)
+        val clip = CompletableFuture<ClipResult>()
+        fetchExecutor.execute {
+            try {
+                if (gen != generation.get()) {
+                    clip.complete(ClipResult.Cancelled)
+                    return@execute
+                }
+                clip.complete(fetchClip(text, config, speed, locale, gen))
+            } finally {
+                if (!clip.isDone) clip.complete(ClipResult.Cancelled)
+            }
+        }
+        playExecutor.execute {
+            val result =
+                try {
+                    clip.get()
+                } catch (_: Exception) {
+                    ClipResult.Cancelled
+                }
+            if (gen != generation.get()) {
+                if (result is ClipResult.Ready) {
+                    pendingFiles.remove(result.file)
+                    result.file.delete()
+                }
+                return@execute
+            }
+            when (result) {
+                is ClipResult.Ready -> {
+                    pendingFiles.remove(result.file)
+                    playFile(result.file, gen)
+                }
+                is ClipResult.Error -> {
+                    failed(result.message)
+                    done()
+                }
+                ClipResult.Cancelled -> Unit
+            }
         }
     }
 
     fun stop() {
         generation.incrementAndGet()
-        connection?.let { conn -> runCatching { conn.disconnect() } }
+        val connections = activeConnections.toList()
+        activeConnections.clear()
+        connections.forEach { conn -> runCatching { conn.disconnect() } }
         player?.let { mp ->
             runCatching {
                 if (mp.isPlaying) mp.stop()
@@ -501,53 +552,68 @@ internal class CloudTts(
             }
         }
         player = null
+        val files = pendingFiles.toList()
+        pendingFiles.clear()
+        files.forEach { it.delete() }
     }
 
-    private fun synthesizeAndPlay(
+    private fun fetchClip(
         text: String,
         config: OnlineVoiceConfig,
         speed: Float,
         locale: Locale,
         gen: Int,
-    ) {
+    ): ClipResult {
         val request = CloudVoiceAdapters.buildTtsRequest(config.ttsProvider, config.ttsConfig, text, speed, locale)
         val file = File(context.cacheDir, "cloud_tts_${tempCounter.incrementAndGet()}.${request.fileExtension}")
-        try {
-            val res = executeRequest(request.http) { connection = it }
+        var connRef: HttpURLConnection? = null
+        return try {
+            val res =
+                executeRequest(request.http) { conn ->
+                    connRef?.let(activeConnections::remove)
+                    connRef = conn
+                    if (conn != null) {
+                        activeConnections.add(conn)
+                        if (gen != generation.get()) runCatching { conn.disconnect() }
+                    }
+                }
             if (gen != generation.get()) {
                 file.delete()
-                return
+                return ClipResult.Cancelled
             }
             if (res.code !in 200..299) {
                 val msg = parseApiError(res.code, res.text())
                 Log.w(TAG, "${config.ttsProvider.label} TTS failed: $msg")
                 file.delete()
-                failed("${config.ttsProvider.label} TTS: $msg")
-                done()
-                return
+                return ClipResult.Error("${config.ttsProvider.label} TTS: $msg")
             }
             val audioBytes = CloudVoiceAdapters.decodeTtsAudio(request, res.body)
             if (audioBytes.isEmpty()) {
                 file.delete()
-                failed("${config.ttsProvider.label} TTS returned empty audio")
-                done()
-                return
+                return ClipResult.Error("${config.ttsProvider.label} TTS returned empty audio")
             }
-            file.writeBytes(audioBytes)
             if (gen != generation.get()) {
                 file.delete()
-                return
+                return ClipResult.Cancelled
             }
-            playFile(file, gen)
+            file.writeBytes(audioBytes)
+            pendingFiles.add(file)
+            if (gen != generation.get()) {
+                pendingFiles.remove(file)
+                file.delete()
+                return ClipResult.Cancelled
+            }
+            ClipResult.Ready(file)
         } catch (e: Exception) {
             Log.w(TAG, "${config.ttsProvider.label} TTS error: ${e.message}")
             file.delete()
             if (gen == generation.get()) {
-                failed(e.message?.let { "${config.ttsProvider.label} TTS: $it" })
-                done()
+                ClipResult.Error(e.message?.let { "${config.ttsProvider.label} TTS: $it" })
+            } else {
+                ClipResult.Cancelled
             }
         } finally {
-            connection = null
+            connRef?.let(activeConnections::remove)
         }
     }
 
