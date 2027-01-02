@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -269,12 +270,14 @@ object UiControlOverlay {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 windowType,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT,
             ).apply {
-                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                y = (28 * uiCtx.resources.displayMetrics.density).toInt()
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                y = (8 * uiCtx.resources.displayMetrics.density).toInt()
+                if (Build.VERSION.SDK_INT >= 28) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+                }
             }
         val container =
             FrameLayout(uiCtx).apply {
@@ -497,17 +500,18 @@ private fun UiControlStatusPill(
     onReturn: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier =
             Modifier
-                .navigationBarsPadding()
+                .padding(horizontal = 12.dp)
+                .widthIn(max = 340.dp)
                 .clip(shape)
                 .background(Palette.surface.copy(alpha = 0.94f))
                 .border(1.dp, Palette.accent.copy(alpha = 0.65f), shape)
-                .padding(horizontal = 14.dp, vertical = 9.dp),
+                .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(
             Modifier
@@ -518,12 +522,16 @@ private fun UiControlStatusPill(
         BasicText(
             text = stringResource(R.string.ui_control_active, targetLabel.ifEmpty { "android" }),
             style = Mono.copy(color = Palette.foreground, fontSize = TextSize.Small, fontWeight = FontWeight.Medium),
+            modifier = Modifier.weight(1f, fill = false),
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
         BasicText(
             text = stringResource(R.string.ui_control_return),
             style = Mono.copy(color = Palette.accent, fontSize = TextSize.Small, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
             modifier =
                 Modifier
                     .clip(RoundedCornerShape(10.dp))
@@ -533,6 +541,8 @@ private fun UiControlStatusPill(
         BasicText(
             text = stringResource(R.string.ui_control_stop),
             style = Mono.copy(color = Palette.red, fontSize = TextSize.Small, fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
             modifier =
                 Modifier
                     .clip(RoundedCornerShape(10.dp))

@@ -168,6 +168,7 @@ class Runtime(
                 },
                 onSetCaptureHidden = { hidden -> uiControl.setCaptureHidden(hidden) },
                 onStopUiControl = { stopUiControl() },
+                onReturnToSource = { returnToSourceActivity() },
             )
         }
     private val phoneBridge: PhoneBridge by phoneBridgeLazy

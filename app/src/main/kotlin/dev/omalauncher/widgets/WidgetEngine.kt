@@ -1243,9 +1243,9 @@ class WidgetEngine(
             `omalauncher forcestop <pkg>` stops an app, `omalauncher freeze <pkg>` / `omalauncher unfreeze <pkg>`
             disable or re-enable apps, and `omalauncher toggle <wifi|bluetooth|data|airplane|saver|nfc> [on|off]`
             switches phone radios and modes directly. `omalauncher ui` automates Android screens directly under host
-            root (`open-uri <uri>`, `tap <x> <y>`, `swipe <x1> <y1> <x2> <y2> [ms]`, `text <str>`, `key <KEY>`,
-            `shot <file> [--width N] [--expect <pkg>]`, `ocr <file> [text|find|items] [arg]`, `dump [file] [--expect <pkg>]`, `wait-focus <pkg> [sec]`, `overlay <hide|show|status>`, `awake <on|off|status>`, `policy`): prefer `open-uri` /
-            `am start` over `monkey`, call `wait-focus <pkg>` after opening an app, and pass `--expect <pkg>` on `dump`/`shot`/`tap`/`swipe`/`text`/`key` so actions refuse with `status=wrong_focus` if the user switched away or the app is not in front (ask the user instead of forcing the app back). Trust `omalauncher ui dump`'s `status=`/`fallback=` lines rather than exit
+            root (`open-uri <uri>`, `resume [pkg]`, `tap <x> <y>`, `swipe <x1> <y1> <x2> <y2> [ms]`, `text <str>`, `key <KEY>`,
+            `shot <file> [--width N] [--expect <pkg>]`, `ocr <file> [text|find|items] [arg]`, `dump [file] [--expect <pkg>]`, `wait-focus <pkg> [sec]`, `overlay <hide|show|status>`, `awake <on|off|status>`, `return`, `stop`, `policy`): prefer `open-uri` /
+            `am start` over `monkey`, call `return` when finished to bring the user back to the terminal (leaving the app state intact so `resume` reopens it without reloading), call `wait-focus <pkg>` after opening an app, and pass `--expect <pkg>` on `dump`/`shot`/`tap`/`swipe`/`text`/`key` so actions refuse with `status=wrong_focus` if the user switched away or the app is not in front (ask the user instead of forcing the app back). Trust `omalauncher ui dump`'s `status=`/`fallback=` lines rather than exit
             code 0 alone (when `no_file`, `empty_app_tree`, or `a11y_conflict` is reported, switch directly to
             `shot` + `ocr` with optional `tesseract` instead of retrying `uiautomator`; `ocr find` prints
             `status=not_found` and exits `1` when nothing matches). For reading long web articles or pure text

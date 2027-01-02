@@ -74,7 +74,7 @@ usage: omalauncher location       {lat, lon, accuracy (metres), time}, approxima
        omalauncher root [diag]    {available, chroot} KernelSU root status (diag tests chroot)
        omalauncher desktop [start|stop|spotlight|status|scale <val>|max-tasks <n>|launch <pkg>]
                                   HDMI Omarchy desktop control and scaling
-       omalauncher ui <open-uri|tap|swipe|text|key|shot|ocr|dump|wait-focus|overlay|awake|stop|policy> [...]
+       omalauncher ui <open-uri|resume|tap|swipe|text|key|shot|ocr|dump|wait-focus|overlay|awake|return|stop|policy> [...]
                                   direct Android UI automation via KernelSU root
        omalauncher version        {version, versionCode, commands}
 
@@ -266,7 +266,7 @@ if [ "$1" = ui ] && [ "${2-}" = ocr ]; then
   esac
   exit 0
 fi
-if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ] && [ "${2-}" != interact ] && [ "${2-}" != stop ]; then
+if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" != policy ] && [ "${2-}" != interact ] && [ "${2-}" != stop ] && [ "${2-}" != return ] && [ "${2-}" != done ]; then
   if ! command -v android-su >/dev/null 2>&1; then
     echo "omalauncher: ui requires KernelSU root (android-su)" >&2
     exit 3
@@ -334,8 +334,14 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
     done
     printf '%s' "${matched:-terminal}"
   }
+  ui_last_file="${XDG_RUNTIME_DIR:-/tmp}/.omalauncher-ui-last"
+  ui_record_target() {
+    local pkg=$1 comp=${2-}
+    [ -n "$pkg" ] && [ "$pkg" != unknown ] && [ "$pkg" != dev.omalauncher ] && [ "$pkg" != com.android.systemui ] || return 0
+    printf '%s\t%s\n' "$pkg" "$comp" >"$ui_last_file" 2>/dev/null || true
+  }
   ui_window_info() {
-    local dump focus focus_app pkg app_pkg secure=0
+    local dump focus focus_app pkg app_pkg comp secure=0
     dump=$(android-su -c "dumpsys window" | tr -d '\r')
     focus=$(printf '%s\n' "$dump" | awk '/mCurrentFocus=Window\{/{print; exit}')
     focus_app=$(printf '%s\n' "$dump" | awk '/mFocusedApp=ActivityRecord\{/{print; exit}')
@@ -344,6 +350,7 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
     fi
     pkg=$(printf '%s\n' "$focus" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
     app_pkg=$(printf '%s\n' "$focus_app" | sed -n 's/.* \([^ /}]*\)\/.*/\1/p')
+    comp=$(printf '%s\n' "$focus_app" | sed -n 's/.* \([^ /}]*\/[^ }]*\).*/\1/p')
     if [ -n "$pkg" ]; then
       if printf '%s\n' "$dump" | awk -v pkg="$pkg" '
         /^[[:space:]]*Window #/ { cur=0 }
@@ -357,11 +364,13 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
     UI_FOCUS=$focus
     UI_PKG=${pkg:-unknown}
     UI_FOCUSED_APP=${app_pkg:-unknown}
+    UI_COMPONENT=$comp
     UI_SECURE=$secure
+    ui_record_target "$UI_PKG" "$UI_COMPONENT"
   }
   ui_interact_mode=action
   case "$ui_sub" in
-    open-uri) ui_interact_mode=open ;;
+    open-uri | resume) ui_interact_mode=open ;;
     wait-focus) ui_interact_mode=wait ;;
   esac
   ui_agent=$(ui_detect_agent)
@@ -369,6 +378,11 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
   if [ -z "$ui_target" ]; then
     if [ "$ui_sub" = open-uri ]; then
       ui_target=${2-}
+    elif [ "$ui_sub" = resume ]; then
+      ui_target=${1-}
+      if [ -z "$ui_target" ] && [ -r "$ui_last_file" ]; then
+        IFS=$'\t' read -r ui_target _ <"$ui_last_file" || true
+      fi
     elif [ "$ui_interact_mode" = action ]; then
       ui_window_info
       ui_target=$UI_PKG
@@ -431,6 +445,46 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
         sleep 1
         waited=$((waited + 1))
       done
+      ;;
+    resume)
+      [ $# -le 1 ] || usage
+      target_pkg=${1-}
+      target_comp=
+      if [ -r "$ui_last_file" ]; then
+        IFS=$'\t' read -r saved_pkg saved_comp <"$ui_last_file" || true
+        if [ -z "$target_pkg" ]; then
+          target_pkg=$saved_pkg
+          target_comp=$saved_comp
+        elif [ "$target_pkg" = "$saved_pkg" ]; then
+          target_comp=$saved_comp
+        fi
+      fi
+      if [ -z "$target_pkg" ]; then
+        printf 'status=no_last_target fallback=open-uri\n'
+        exit 1
+      fi
+      if [ -z "$target_comp" ]; then
+        pkg_q=$(ui_shell_quote "$target_pkg")
+        target_comp=$(android-su -c "cmd package resolve-activity --brief $pkg_q 2>/dev/null | tail -n 1" | tr -d '\r')
+      fi
+      case "$target_comp" in
+        */*)
+          comp_q=$(ui_shell_quote "$target_comp")
+          out=$(android-su -c "am start -f 0x10020000 -n $comp_q 2>&1")
+          rc=$?
+          ;;
+        *)
+          printf 'status=error pkg=%s reason=no_component\n' "$target_pkg"
+          exit 1
+          ;;
+      esac
+      if [ "$rc" -ne 0 ] || printf '%s\n' "$out" | grep -qiE '^Error:|Exception'; then
+        printf 'status=error rc=%d pkg=%s reason=%s\n' "$rc" "$target_pkg" "$(printf '%s' "$out" | tr '\r\n' ' ' | cut -c1-160)"
+        exit 1
+      fi
+      ui_record_target "$target_pkg" "$target_comp"
+      printf 'status=ok resumed=%s component=%s\n' "$target_pkg" "$target_comp"
+      exit 0
       ;;
     open-uri)
       [ $# -ge 1 ] && [ $# -le 2 ] && [ -n "$1" ] || usage
@@ -525,10 +579,10 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
         fi
       fi
       overlay_was_shown=0
-      if printf '%s' "$ui_policy" | grep -qE '"overlay"[[:space:]]*:[[:space:]]*true'; then
+      if printf '%s' "$ui_policy" | grep -qE '"(overlay|uiOverlay)"[[:space:]]*:[[:space:]]*true'; then
         ui_self ui overlay hide >/dev/null
         overlay_was_shown=1
-        sleep 0.1
+        sleep 0.15
       fi
       rm -f "$ui_out"
       android-su -c 'screencap -p' >"$ui_out"
@@ -569,10 +623,10 @@ if [ "$1" = ui ] && [ "${2-}" != overlay ] && [ "${2-}" != awake ] && [ "${2-}" 
         ui_window_info
       fi
       overlay_was_shown=0
-      if printf '%s' "$ui_policy" | grep -qE '"overlay"[[:space:]]*:[[:space:]]*true'; then
+      if printf '%s' "$ui_policy" | grep -qE '"(overlay|uiOverlay)"[[:space:]]*:[[:space:]]*true'; then
         ui_self ui overlay hide >/dev/null
         overlay_was_shown=1
-        sleep 0.08
+        sleep 0.12
       fi
       log=$(android-su -c "rm -f '$host_xml'; ss_pid=\$(pidof system_server | awk '{print \$1}'); if [ -n \"\$ss_pid\" ] && [ -r \"/proc/\$ss_pid/environ\" ]; then eval \"\$(tr '\\0' '\\n' < \"/proc/\$ss_pid/environ\" | grep -E '^(BOOTCLASSPATH|DEX2OATBOOTCLASSPATH|SYSTEMSERVERCLASSPATH|ANDROID_ART_ROOT|ANDROID_I18N_ROOT|ANDROID_TZDATA_ROOT)=' | sed 's/^/export /')\"; fi; if command -v timeout >/dev/null 2>&1; then timeout 8 uiautomator dump '$host_xml' 2>&1; else uiautomator dump '$host_xml' 2>&1; fi")
       rc=$?
