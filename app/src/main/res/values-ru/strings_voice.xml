@@ -152,4 +152,9 @@
     <string name="voice_say_progress_searching">Ищу дальше.</string>
     <string name="voice_say_progress_web">Проверяю в сети.</string>
     <string name="voice_model">модель</string>
+    <string name="voice_cloud_stt_provider">провайдер STT</string>
+    <string name="voice_cloud_tts_provider">провайдер TTS</string>
+    <string name="voice_cloud_stt_url">URL API STT</string>
+    <string name="voice_cloud_tts_url">URL API TTS</string>
+    <string name="voice_cloud_key_required">нужен API-ключ; пока не задан, используется запасной вариант</string>
 </resources>

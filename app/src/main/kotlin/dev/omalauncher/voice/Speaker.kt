@@ -100,7 +100,7 @@ class Speaker(
         if (cfg.ttsMode == TtsMode.Cloud && cfg.cloudTtsReady) {
             problem = null
             queued++
-            cloudTts.say(text, cfg, rate)
+            cloudTts.say(text, cfg, rate, locale)
             return
         }
         if (cfg.ttsMode == TtsMode.Auto) {

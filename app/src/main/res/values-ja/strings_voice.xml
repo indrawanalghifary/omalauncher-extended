@@ -149,4 +149,9 @@
     <string name="voice_say_progress_searching">さらに検索しています。</string>
     <string name="voice_say_progress_web">ウェブを確認しています。</string>
     <string name="voice_model">モデル</string>
+    <string name="voice_cloud_stt_provider">STT プロバイダー</string>
+    <string name="voice_cloud_tts_provider">TTS プロバイダー</string>
+    <string name="voice_cloud_stt_url">STT API URL</string>
+    <string name="voice_cloud_tts_url">TTS API URL</string>
+    <string name="voice_cloud_key_required">API キーが必要です（設定まで代替機能を使用）</string>
 </resources>

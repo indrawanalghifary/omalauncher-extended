@@ -149,4 +149,9 @@
     <string name="voice_say_progress_searching">Saya sedang mencari lebih lanjut.</string>
     <string name="voice_say_progress_web">Saya sedang memeriksa di web.</string>
     <string name="voice_model">model</string>
+    <string name="voice_cloud_stt_provider">penyedia STT</string>
+    <string name="voice_cloud_tts_provider">penyedia TTS</string>
+    <string name="voice_cloud_stt_url">URL API STT</string>
+    <string name="voice_cloud_tts_url">URL API TTS</string>
+    <string name="voice_cloud_key_required">kunci API wajib diisi; memakai fallback sampai diatur</string>
 </resources>

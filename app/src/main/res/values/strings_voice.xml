@@ -192,4 +192,9 @@
     <string name="voice_say_progress_searching">Searching further.</string>
     <string name="voice_say_progress_web">Checking the web for that.</string>
     <string name="voice_model">model</string>
+    <string name="voice_cloud_stt_provider">STT provider</string>
+    <string name="voice_cloud_tts_provider">TTS provider</string>
+    <string name="voice_cloud_stt_url">STT API URL</string>
+    <string name="voice_cloud_tts_url">TTS API URL</string>
+    <string name="voice_cloud_key_required">API key required; using fallback until set</string>
 </resources>

@@ -151,4 +151,9 @@
     <string name="voice_say_progress_searching">Je cherche plus loin.</string>
     <string name="voice_say_progress_web">Je vérifie sur le web.</string>
     <string name="voice_model">modèle</string>
+    <string name="voice_cloud_stt_provider">fournisseur STT</string>
+    <string name="voice_cloud_tts_provider">fournisseur TTS</string>
+    <string name="voice_cloud_stt_url">URL API STT</string>
+    <string name="voice_cloud_tts_url">URL API TTS</string>
+    <string name="voice_cloud_key_required">clé API requise ; solution de secours utilisée en attendant</string>
 </resources>

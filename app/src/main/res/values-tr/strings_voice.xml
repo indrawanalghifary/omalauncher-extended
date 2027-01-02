@@ -150,4 +150,9 @@
     <string name="voice_say_progress_searching">Daha fazla arıyorum.</string>
     <string name="voice_say_progress_web">Web üzerinde kontrol ediyorum.</string>
     <string name="voice_model">model</string>
+    <string name="voice_cloud_stt_provider">STT sağlayıcısı</string>
+    <string name="voice_cloud_tts_provider">TTS sağlayıcısı</string>
+    <string name="voice_cloud_stt_url">STT API URL</string>
+    <string name="voice_cloud_tts_url">TTS API URL</string>
+    <string name="voice_cloud_key_required">API anahtarı gerekli; ayarlanana kadar yedek mod kullanılıyor</string>
 </resources>

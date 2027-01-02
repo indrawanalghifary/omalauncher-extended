@@ -150,4 +150,9 @@
     <string name="voice_say_progress_searching">Ich suche weiter.</string>
     <string name="voice_say_progress_web">Ich schaue im web nach.</string>
     <string name="voice_model">modell</string>
+    <string name="voice_cloud_stt_provider">STT-Anbieter</string>
+    <string name="voice_cloud_tts_provider">TTS-Anbieter</string>
+    <string name="voice_cloud_stt_url">STT-API-URL</string>
+    <string name="voice_cloud_tts_url">TTS-API-URL</string>
+    <string name="voice_cloud_key_required">API-Schlüssel erforderlich; bis dahin wird Fallback genutzt</string>
 </resources>

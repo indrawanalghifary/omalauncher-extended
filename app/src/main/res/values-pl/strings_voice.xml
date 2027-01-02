@@ -194,4 +194,9 @@
     <string name="voice_say_progress_searching">Szukam dalej.</string>
     <string name="voice_say_progress_web">Sprawdzam w sieci.</string>
     <string name="voice_model">model</string>
+    <string name="voice_cloud_stt_provider">dostawca STT</string>
+    <string name="voice_cloud_tts_provider">dostawca TTS</string>
+    <string name="voice_cloud_stt_url">URL API STT</string>
+    <string name="voice_cloud_tts_url">URL API TTS</string>
+    <string name="voice_cloud_key_required">wymagany klucz API; do czasu ustawienia używana jest opcja zapasowa</string>
 </resources>

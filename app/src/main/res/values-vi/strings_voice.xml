@@ -185,4 +185,9 @@
     <string name="voice_say_progress_searching">Tôi đang tìm thêm.</string>
     <string name="voice_say_progress_web">Tôi đang kiểm tra trên web.</string>
     <string name="voice_model">mô hình</string>
+    <string name="voice_cloud_stt_provider">nhà cung cấp STT</string>
+    <string name="voice_cloud_tts_provider">nhà cung cấp TTS</string>
+    <string name="voice_cloud_stt_url">URL API STT</string>
+    <string name="voice_cloud_tts_url">URL API TTS</string>
+    <string name="voice_cloud_key_required">cần khóa API; tạm dùng chế độ dự phòng cho đến khi thiết lập</string>
 </resources>

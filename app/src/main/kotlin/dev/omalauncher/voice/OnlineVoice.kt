@@ -10,13 +10,12 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.net.HttpURLConnection
@@ -56,32 +55,31 @@ enum class TtsMode(
 data class OnlineVoiceConfig(
     val sttMode: SttMode = SttMode.Auto,
     val ttsMode: TtsMode = TtsMode.Auto,
-    val baseUrl: String = DEFAULT_BASE_URL,
-    val apiKey: String = "",
-    val sttModel: String = DEFAULT_STT_MODEL,
-    val ttsModel: String = DEFAULT_TTS_MODEL,
-    val ttsVoice: String = DEFAULT_TTS_VOICE,
+    val sttProvider: CloudProvider = CloudProvider.OpenAi,
+    val ttsProvider: CloudProvider = CloudProvider.OpenAi,
+    val providers: Map<CloudProvider, ProviderConfig> = defaultProviders(),
 ) {
-    private val normalizedBase: String
-        get() = baseUrl.trim().trimEnd('/')
+    fun configFor(provider: CloudProvider): ProviderConfig = providers[provider] ?: provider.defaultConfig()
+
+    val sttConfig: ProviderConfig
+        get() = configFor(sttProvider)
+
+    val ttsConfig: ProviderConfig
+        get() = configFor(ttsProvider)
 
     val cloudSttReady: Boolean
-        get() = normalizedBase.startsWith("http://") || normalizedBase.startsWith("https://")
+        get() = isHttpUrl(sttConfig.sttBaseUrl) && (!sttProvider.requiresApiKey || sttConfig.apiKey.isNotBlank())
 
     val cloudTtsReady: Boolean
-        get() = normalizedBase.startsWith("http://") || normalizedBase.startsWith("https://")
+        get() = isHttpUrl(ttsConfig.ttsBaseUrl) && (!ttsProvider.requiresApiKey || ttsConfig.apiKey.isNotBlank())
 
-    fun sttEndpoint(): String =
-        if (normalizedBase.endsWith("/audio/transcriptions")) normalizedBase else "$normalizedBase/audio/transcriptions"
-
-    fun ttsEndpoint(): String =
-        if (normalizedBase.endsWith("/audio/speech")) normalizedBase else "$normalizedBase/audio/speech"
+    fun withProviderConfig(
+        provider: CloudProvider,
+        transform: (ProviderConfig) -> ProviderConfig,
+    ): OnlineVoiceConfig = copy(providers = providers + (provider to transform(configFor(provider))))
 
     companion object {
-        const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
-        const val DEFAULT_STT_MODEL = "whisper-1"
-        const val DEFAULT_TTS_MODEL = "gpt-4o-mini-tts"
-        const val DEFAULT_TTS_VOICE = "alloy"
+        fun defaultProviders(): Map<CloudProvider, ProviderConfig> = CloudProvider.entries.associateWith { it.defaultConfig() }
     }
 }
 
@@ -89,6 +87,8 @@ object OnlineVoiceStore {
     private const val PREFS = "omalauncher_voice_online"
     private const val KEY_STT_MODE = "stt_mode"
     private const val KEY_TTS_MODE = "tts_mode"
+    private const val KEY_STT_PROVIDER = "stt_provider"
+    private const val KEY_TTS_PROVIDER = "tts_provider"
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_API_KEY = "api_key"
     private const val KEY_STT_MODEL = "stt_model"
@@ -100,17 +100,36 @@ object OnlineVoiceStore {
 
     private var version by mutableIntStateOf(0)
 
+    private fun prefKey(
+        provider: CloudProvider,
+        field: String,
+    ): String = "provider_${provider.id}_$field"
+
     fun get(context: Context): OnlineVoiceConfig {
         if (version >= 0) cached?.let { return it }
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val providers =
+            CloudProvider.entries.associateWith { provider ->
+                val legacyBase = if (provider == CloudProvider.OpenAi) prefs.getString(KEY_BASE_URL, null) else null
+                val legacyKey = if (provider == CloudProvider.OpenAi) prefs.getString(KEY_API_KEY, null) else null
+                val legacySttModel = if (provider == CloudProvider.OpenAi) prefs.getString(KEY_STT_MODEL, null) else null
+                val legacyTtsModel = if (provider == CloudProvider.OpenAi) prefs.getString(KEY_TTS_MODEL, null) else null
+                val legacyTtsVoice = if (provider == CloudProvider.OpenAi) prefs.getString(KEY_TTS_VOICE, null) else null
+                ProviderConfig(
+                    sttBaseUrl = prefs.getString(prefKey(provider, "stt_url"), legacyBase).orEmpty().ifBlank { provider.defaultSttBaseUrl },
+                    ttsBaseUrl = prefs.getString(prefKey(provider, "tts_url"), legacyBase).orEmpty().ifBlank { provider.defaultTtsBaseUrl },
+                    apiKey = prefs.getString(prefKey(provider, "api_key"), legacyKey).orEmpty(),
+                    sttModel = prefs.getString(prefKey(provider, "stt_model"), legacySttModel).orEmpty().ifBlank { provider.defaultSttModel },
+                    ttsModel = prefs.getString(prefKey(provider, "tts_model"), legacyTtsModel).orEmpty().ifBlank { provider.defaultTtsModel },
+                    ttsVoice = prefs.getString(prefKey(provider, "tts_voice"), legacyTtsVoice).orEmpty().ifBlank { provider.defaultTtsVoice },
+                )
+            }
         return OnlineVoiceConfig(
             sttMode = SttMode.fromId(prefs.getString(KEY_STT_MODE, null)),
             ttsMode = TtsMode.fromId(prefs.getString(KEY_TTS_MODE, null)),
-            baseUrl = prefs.getString(KEY_BASE_URL, OnlineVoiceConfig.DEFAULT_BASE_URL).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_BASE_URL },
-            apiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
-            sttModel = prefs.getString(KEY_STT_MODEL, OnlineVoiceConfig.DEFAULT_STT_MODEL).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_STT_MODEL },
-            ttsModel = prefs.getString(KEY_TTS_MODEL, OnlineVoiceConfig.DEFAULT_TTS_MODEL).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_MODEL },
-            ttsVoice = prefs.getString(KEY_TTS_VOICE, OnlineVoiceConfig.DEFAULT_TTS_VOICE).orEmpty().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_VOICE },
+            sttProvider = CloudProvider.fromId(prefs.getString(KEY_STT_PROVIDER, null)),
+            ttsProvider = CloudProvider.fromId(prefs.getString(KEY_TTS_PROVIDER, null)),
+            providers = providers,
         ).also { cached = it }
     }
 
@@ -121,37 +140,72 @@ object OnlineVoiceStore {
         val next = transform(get(context))
         cached = next
         version++
-        context.applicationContext
-            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_STT_MODE, next.sttMode.id)
-            .putString(KEY_TTS_MODE, next.ttsMode.id)
-            .putString(KEY_BASE_URL, next.baseUrl.trim())
-            .putString(KEY_API_KEY, next.apiKey.trim())
-            .putString(KEY_STT_MODEL, next.sttModel.trim())
-            .putString(KEY_TTS_MODEL, next.ttsModel.trim())
-            .putString(KEY_TTS_VOICE, next.ttsVoice.trim())
+        val editor =
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_STT_MODE, next.sttMode.id)
+                .putString(KEY_TTS_MODE, next.ttsMode.id)
+                .putString(KEY_STT_PROVIDER, next.sttProvider.id)
+                .putString(KEY_TTS_PROVIDER, next.ttsProvider.id)
+        for (provider in CloudProvider.entries) {
+            val cfg = next.configFor(provider)
+            editor
+                .putString(prefKey(provider, "stt_url"), cfg.sttBaseUrl.trim())
+                .putString(prefKey(provider, "tts_url"), cfg.ttsBaseUrl.trim())
+                .putString(prefKey(provider, "api_key"), cfg.apiKey.trim())
+                .putString(prefKey(provider, "stt_model"), cfg.sttModel.trim())
+                .putString(prefKey(provider, "tts_model"), cfg.ttsModel.trim())
+                .putString(prefKey(provider, "tts_voice"), cfg.ttsVoice.trim())
+        }
+        val openAi = next.configFor(CloudProvider.OpenAi)
+        editor
+            .putString(KEY_BASE_URL, openAi.sttBaseUrl.trim())
+            .putString(KEY_API_KEY, openAi.apiKey.trim())
+            .putString(KEY_STT_MODEL, openAi.sttModel.trim())
+            .putString(KEY_TTS_MODEL, openAi.ttsModel.trim())
+            .putString(KEY_TTS_VOICE, openAi.ttsVoice.trim())
             .apply()
         return next
     }
 }
 
-internal fun isoLanguage(locale: Locale): String {
-    val raw = locale.language.lowercase(Locale.ROOT)
-    return when (raw) {
-        "in" -> "id"
-        "iw" -> "he"
-        "ji" -> "yi"
-        else -> raw
-    }
+private data class HttpResult(
+    val code: Int,
+    val body: ByteArray,
+) {
+    fun text(): String = String(body, Charsets.UTF_8)
 }
 
-internal fun parseApiError(
-    code: Int,
-    body: String,
-): String {
-    val msg = runCatching { JSONObject(body).optJSONObject("error")?.optString("message").orEmpty() }.getOrDefault("")
-    return msg.ifBlank { body.take(180).ifBlank { "HTTP $code" } }
+private fun executeRequest(
+    request: CloudHttpRequest,
+    onConnection: (HttpURLConnection?) -> Unit,
+): HttpResult {
+    var conn: HttpURLConnection? = null
+    return try {
+        val opened =
+            (URL(request.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = request.method
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                doOutput = request.body != null
+                for ((name, value) in request.headers) {
+                    setRequestProperty(name, value)
+                }
+            }
+        conn = opened
+        onConnection(opened)
+        request.body?.let { payload ->
+            opened.outputStream.use { it.write(payload) }
+        }
+        val code = opened.responseCode
+        val stream = if (code in 200..299) opened.inputStream else opened.errorStream
+        val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+        HttpResult(code, bytes)
+    } finally {
+        onConnection(null)
+        conn?.disconnect()
+    }
 }
 
 internal class CloudStt(
@@ -293,44 +347,22 @@ internal class CloudStt(
     }
 
     private fun upload(pcm: ByteArray) {
-        val boundary = "----OmalauncherVoice${System.nanoTime()}"
-        val wav = wrapWav(pcm, RATE, 1, 16)
-        val lang = isoLanguage(locale)
-        var conn: HttpURLConnection? = null
+        val provider = config.sttProvider
+        val providerCfg = config.sttConfig
         try {
-            conn =
-                (URL(config.sttEndpoint()).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 15_000
-                    readTimeout = 60_000
-                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                    if (config.apiKey.isNotBlank()) {
-                        setRequestProperty("Authorization", "Bearer ${config.apiKey.trim()}")
+            val text =
+                if (provider == CloudProvider.Speechmatics) {
+                    transcribeSpeechmatics(providerCfg, pcm) ?: return
+                } else {
+                    val req = CloudVoiceAdapters.buildSttRequest(provider, providerCfg, pcm, locale, RATE)
+                    val res = executeRequest(req) { connection = it }
+                    if (cancelled.get()) return
+                    if (res.code !in 200..299) {
+                        postEnd(parseApiError(res.code, res.text()))
+                        return
                     }
+                    CloudVoiceAdapters.parseSttResponse(provider, res.text())
                 }
-            connection = conn
-            DataOutputStream(conn.outputStream).use { out ->
-                writeField(out, boundary, "model", config.sttModel.trim().ifBlank { OnlineVoiceConfig.DEFAULT_STT_MODEL })
-                if (lang.isNotBlank()) {
-                    writeField(out, boundary, "language", lang)
-                }
-                out.writeBytes("--$boundary\r\n")
-                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"audio.wav\"\r\n")
-                out.writeBytes("Content-Type: audio/wav\r\n\r\n")
-                out.write(wav)
-                out.writeBytes("\r\n--$boundary--\r\n")
-                out.flush()
-            }
-            if (cancelled.get()) return
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (code !in 200..299) {
-                postEnd(parseApiError(code, body))
-                return
-            }
-            val text = JSONObject(body).optString("text").trim()
             main.post {
                 if (!cancelled.get()) {
                     if (text.isNotEmpty()) events.transcribed(text)
@@ -341,20 +373,61 @@ internal class CloudStt(
             if (!cancelled.get()) postEnd(e.message ?: "transcription failed")
         } finally {
             connection = null
-            conn?.disconnect()
         }
     }
 
-    private fun writeField(
-        out: DataOutputStream,
-        boundary: String,
-        name: String,
-        value: String,
-    ) {
-        out.writeBytes("--$boundary\r\n")
-        out.writeBytes("Content-Disposition: form-data; name=\"$name\"\r\n\r\n")
-        out.write(value.toByteArray(Charsets.UTF_8))
-        out.writeBytes("\r\n")
+    private fun transcribeSpeechmatics(
+        providerCfg: ProviderConfig,
+        pcm: ByteArray,
+    ): String? {
+        val submitReq = CloudVoiceAdapters.buildSpeechmaticsSubmitRequest(providerCfg, pcm, locale, RATE)
+        val submitRes = executeRequest(submitReq) { connection = it }
+        if (cancelled.get()) return null
+        if (submitRes.code !in 200..299) {
+            postEnd(parseApiError(submitRes.code, submitRes.text()))
+            return null
+        }
+        val jobId = CloudVoiceAdapters.parseSpeechmaticsJobId(submitRes.text())
+        if (jobId.isBlank()) {
+            postEnd("Speechmatics did not return a job ID")
+            return null
+        }
+        val deadline = System.currentTimeMillis() + SPEECHMATICS_TIMEOUT_MS
+        while (System.currentTimeMillis() < deadline) {
+            if (cancelled.get()) return null
+            val pollReq = CloudVoiceAdapters.buildSpeechmaticsPollRequest(providerCfg, jobId)
+            val pollRes = executeRequest(pollReq) { connection = it }
+            if (cancelled.get()) return null
+            if (pollRes.code !in 200..299) {
+                postEnd(parseApiError(pollRes.code, pollRes.text()))
+                return null
+            }
+            when (val status = CloudVoiceAdapters.parseSpeechmaticsJobStatus(pollRes.text())) {
+                "done" -> {
+                    val transcriptReq = CloudVoiceAdapters.buildSpeechmaticsTranscriptRequest(providerCfg, jobId)
+                    val transcriptRes = executeRequest(transcriptReq) { connection = it }
+                    if (cancelled.get()) return null
+                    if (transcriptRes.code !in 200..299) {
+                        postEnd(parseApiError(transcriptRes.code, transcriptRes.text()))
+                        return null
+                    }
+                    return CloudVoiceAdapters.parseSttResponse(CloudProvider.Speechmatics, transcriptRes.text())
+                }
+                "rejected", "deleted", "expired" -> {
+                    postEnd("Speechmatics job $status")
+                    return null
+                }
+                else -> {
+                    try {
+                        Thread.sleep(SPEECHMATICS_POLL_MS)
+                    } catch (_: InterruptedException) {
+                        return null
+                    }
+                }
+            }
+        }
+        postEnd("Speechmatics transcription timed out")
+        return null
     }
 
     private fun postEnd(error: String?) {
@@ -381,50 +454,13 @@ internal class CloudStt(
         return sqrt(sum / samples).toFloat()
     }
 
-    private fun wrapWav(
-        pcm: ByteArray,
-        sampleRate: Int,
-        channels: Int,
-        bitsPerSample: Int,
-    ): ByteArray {
-        val out = ByteArrayOutputStream(44 + pcm.size)
-        val byteRate = sampleRate * channels * bitsPerSample / 8
-        val blockAlign = channels * bitsPerSample / 8
-        val dataSize = pcm.size
-        val totalSize = 36 + dataSize
-        fun writeAscii(s: String) = out.write(s.toByteArray(Charsets.US_ASCII))
-        fun writeIntLe(v: Int) {
-            out.write(v and 0xFF)
-            out.write((v shr 8) and 0xFF)
-            out.write((v shr 16) and 0xFF)
-            out.write((v shr 24) and 0xFF)
-        }
-        fun writeShortLe(v: Int) {
-            out.write(v and 0xFF)
-            out.write((v shr 8) and 0xFF)
-        }
-        writeAscii("RIFF")
-        writeIntLe(totalSize)
-        writeAscii("WAVE")
-        writeAscii("fmt ")
-        writeIntLe(16)
-        writeShortLe(1)
-        writeShortLe(channels)
-        writeIntLe(sampleRate)
-        writeIntLe(byteRate)
-        writeShortLe(blockAlign)
-        writeShortLe(bitsPerSample)
-        writeAscii("data")
-        writeIntLe(dataSize)
-        out.write(pcm)
-        return out.toByteArray()
-    }
-
     private companion object {
-        const val RATE = 16_000
+        const val RATE = DEFAULT_CLOUD_SAMPLE_RATE
         const val FRAME_BYTES = 3_200
         const val SPEECH_RMS = 0.03f
         const val MAX_PCM_BYTES = RATE * 2 * 120
+        const val SPEECHMATICS_POLL_MS = 750L
+        const val SPEECHMATICS_TIMEOUT_MS = 60_000L
     }
 }
 
@@ -446,11 +482,12 @@ internal class CloudTts(
         text: String,
         config: OnlineVoiceConfig,
         speed: Float,
+        locale: Locale,
     ) {
         val gen = generation.get()
         executor.execute {
             if (gen != generation.get()) return@execute
-            synthesizeAndPlay(text, config, speed, gen)
+            synthesizeAndPlay(text, config, speed, locale, gen)
         }
     }
 
@@ -470,50 +507,39 @@ internal class CloudTts(
         text: String,
         config: OnlineVoiceConfig,
         speed: Float,
+        locale: Locale,
         gen: Int,
     ) {
-        val file = File(context.cacheDir, "cloud_tts_${tempCounter.incrementAndGet()}.mp3")
-        var conn: HttpURLConnection? = null
+        val request = CloudVoiceAdapters.buildTtsRequest(config.ttsProvider, config.ttsConfig, text, speed, locale)
+        val file = File(context.cacheDir, "cloud_tts_${tempCounter.incrementAndGet()}.${request.fileExtension}")
         try {
-            val payload =
-                JSONObject()
-                    .put("model", config.ttsModel.trim().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_MODEL })
-                    .put("voice", config.ttsVoice.trim().ifBlank { OnlineVoiceConfig.DEFAULT_TTS_VOICE })
-                    .put("input", text)
-                    .put("speed", speed.toDouble().coerceIn(0.25, 4.0))
-                    .toString()
-            conn =
-                (URL(config.ttsEndpoint()).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    doOutput = true
-                    connectTimeout = 15_000
-                    readTimeout = 60_000
-                    setRequestProperty("Content-Type", "application/json")
-                    setRequestProperty("Accept", "audio/mpeg")
-                    if (config.apiKey.isNotBlank()) {
-                        setRequestProperty("Authorization", "Bearer ${config.apiKey.trim()}")
-                    }
-                }
-            connection = conn
-            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val res = executeRequest(request.http) { connection = it }
             if (gen != generation.get()) {
                 file.delete()
                 return
             }
-            val code = conn.responseCode
-            if (code !in 200..299) {
+            if (res.code !in 200..299) {
+                Log.w(TAG, "${config.ttsProvider.label} TTS failed: ${parseApiError(res.code, res.text())}")
                 file.delete()
                 failed()
                 done()
                 return
             }
-            conn.inputStream.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+            val audioBytes = CloudVoiceAdapters.decodeTtsAudio(request, res.body)
+            if (audioBytes.isEmpty()) {
+                file.delete()
+                failed()
+                done()
+                return
+            }
+            file.writeBytes(audioBytes)
             if (gen != generation.get()) {
                 file.delete()
                 return
             }
             playFile(file, gen)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "${config.ttsProvider.label} TTS error: ${e.message}")
             file.delete()
             if (gen == generation.get()) {
                 failed()
@@ -521,7 +547,6 @@ internal class CloudTts(
             }
         } finally {
             connection = null
-            conn?.disconnect()
         }
     }
 
@@ -575,5 +600,9 @@ internal class CloudTts(
             file.delete()
             if (gen == generation.get()) done()
         }
+    }
+
+    private companion object {
+        const val TAG = "cloud-tts"
     }
 }

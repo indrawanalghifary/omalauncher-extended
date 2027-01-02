@@ -196,4 +196,9 @@
     <string name="voice_say_progress_searching">أبحث بشكل أوسع.</string>
     <string name="voice_say_progress_web">أتحقق من الويب لذلك.</string>
     <string name="voice_model">النموذج</string>
+    <string name="voice_cloud_stt_provider">مزوّد STT</string>
+    <string name="voice_cloud_tts_provider">مزوّد TTS</string>
+    <string name="voice_cloud_stt_url">رابط STT API</string>
+    <string name="voice_cloud_tts_url">رابط TTS API</string>
+    <string name="voice_cloud_key_required">مفتاح API مطلوب؛ سيتم استخدام البديل حتى يتم ضبطه</string>
 </resources>

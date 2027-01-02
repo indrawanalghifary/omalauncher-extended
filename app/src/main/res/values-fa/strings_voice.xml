@@ -192,4 +192,9 @@
     <string name="voice_say_progress_searching">دارم بیشتر جستجو می‌کنم.</string>
     <string name="voice_say_progress_web">دارم در وب بررسی می‌کنم.</string>
     <string name="voice_model">مدل</string>
+    <string name="voice_cloud_stt_provider">ارائه‌دهنده STT</string>
+    <string name="voice_cloud_tts_provider">ارائه‌دهنده TTS</string>
+    <string name="voice_cloud_stt_url">نشانی API STT</string>
+    <string name="voice_cloud_tts_url">نشانی API TTS</string>
+    <string name="voice_cloud_key_required">کلید API لازم است؛ تا تنظیم آن از گزینه جایگزین استفاده می‌شود</string>
 </resources>

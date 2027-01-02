@@ -149,4 +149,9 @@
     <string name="voice_say_progress_searching">正在进一步搜索。</string>
     <string name="voice_say_progress_web">正在网上查询。</string>
     <string name="voice_model">模型</string>
+    <string name="voice_cloud_stt_provider">STT 提供商</string>
+    <string name="voice_cloud_tts_provider">TTS 提供商</string>
+    <string name="voice_cloud_stt_url">STT API 地址</string>
+    <string name="voice_cloud_tts_url">TTS API 地址</string>
+    <string name="voice_cloud_key_required">需要 API 密钥；设置前将使用回退方案</string>
 </resources>

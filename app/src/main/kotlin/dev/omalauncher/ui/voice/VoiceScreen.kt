@@ -152,7 +152,7 @@ import dev.omalauncher.R
 import dev.omalauncher.linux.LinuxState
 import dev.omalauncher.linux.JobState
 import dev.omalauncher.Runtime
-import dev.omalauncher.voice.OnlineVoiceConfig
+import dev.omalauncher.voice.CloudProvider
 import dev.omalauncher.voice.OnlineVoiceStore
 import dev.omalauncher.voice.Parakeet
 import dev.omalauncher.voice.SttMode
@@ -1084,6 +1084,8 @@ private fun VoiceSettings(
 private fun OnlineVoiceControls() {
     val context = LocalContext.current
     val cfg = OnlineVoiceStore.get(context)
+    var pickSttProvider by remember { mutableStateOf(false) }
+    var pickTtsProvider by remember { mutableStateOf(false) }
 
     Setting(stringResource(R.string.voice_stt_mode)) {
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1095,6 +1097,24 @@ private fun OnlineVoiceControls() {
             }
             Chip(stringResource(R.string.voice_mode_cloud), if (cfg.sttMode == SttMode.Cloud) Palette.accent else Palette.muted) {
                 OnlineVoiceStore.update(context) { it.copy(sttMode = SttMode.Cloud) }
+            }
+        }
+    }
+
+    if (cfg.sttMode == SttMode.Cloud) {
+        Setting(stringResource(R.string.voice_cloud_stt_provider)) {
+            Box {
+                Pick(cfg.sttProvider.label) { pickSttProvider = true }
+                if (pickSttProvider) {
+                    ChoicePopup(
+                        options = CloudProvider.entries,
+                        selected = cfg.sttProvider,
+                        position = BelowAnchorStart,
+                        onDismiss = { pickSttProvider = false },
+                        onPick = { picked -> OnlineVoiceStore.update(context) { it.copy(sttProvider = picked) } },
+                        label = { it.label },
+                    )
+                }
             }
         }
     }
@@ -1113,24 +1133,75 @@ private fun OnlineVoiceControls() {
         }
     }
 
-    if (cfg.sttMode == SttMode.Cloud || cfg.ttsMode == TtsMode.Cloud) {
-        CloudField(stringResource(R.string.voice_cloud_url), cfg.baseUrl, OnlineVoiceConfig.DEFAULT_BASE_URL) { v ->
-            OnlineVoiceStore.update(context) { it.copy(baseUrl = v) }
-        }
-        CloudField(stringResource(R.string.voice_cloud_key), cfg.apiKey, "", secret = true) { v ->
-            OnlineVoiceStore.update(context) { it.copy(apiKey = v) }
-        }
-        if (cfg.sttMode == SttMode.Cloud) {
-            CloudField(stringResource(R.string.voice_cloud_stt_model), cfg.sttModel, OnlineVoiceConfig.DEFAULT_STT_MODEL) { v ->
-                OnlineVoiceStore.update(context) { it.copy(sttModel = v) }
+    if (cfg.ttsMode == TtsMode.Cloud) {
+        Setting(stringResource(R.string.voice_cloud_tts_provider)) {
+            Box {
+                Pick(cfg.ttsProvider.label) { pickTtsProvider = true }
+                if (pickTtsProvider) {
+                    ChoicePopup(
+                        options = CloudProvider.entries,
+                        selected = cfg.ttsProvider,
+                        position = BelowAnchorStart,
+                        onDismiss = { pickTtsProvider = false },
+                        onPick = { picked -> OnlineVoiceStore.update(context) { it.copy(ttsProvider = picked) } },
+                        label = { it.label },
+                    )
+                }
             }
         }
-        if (cfg.ttsMode == TtsMode.Cloud) {
-            CloudField(stringResource(R.string.voice_cloud_tts_model), cfg.ttsModel, OnlineVoiceConfig.DEFAULT_TTS_MODEL) { v ->
-                OnlineVoiceStore.update(context) { it.copy(ttsModel = v) }
+    }
+
+    val sttCloud = cfg.sttMode == SttMode.Cloud
+    val ttsCloud = cfg.ttsMode == TtsMode.Cloud
+    val sameProvider = sttCloud && ttsCloud && cfg.sttProvider == cfg.ttsProvider
+
+    if (sttCloud) {
+        val provider = cfg.sttProvider
+        val pCfg = cfg.sttConfig
+        if (sameProvider && provider.hasSharedBaseUrl) {
+            CloudField(provider.id + "_url", stringResource(R.string.voice_cloud_url), pCfg.sttBaseUrl, provider.defaultSttBaseUrl) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(sttBaseUrl = v, ttsBaseUrl = v) } }
             }
-            CloudField(stringResource(R.string.voice_cloud_tts_voice), cfg.ttsVoice, OnlineVoiceConfig.DEFAULT_TTS_VOICE) { v ->
-                OnlineVoiceStore.update(context) { it.copy(ttsVoice = v) }
+        } else {
+            CloudField(provider.id + "_stt_url", stringResource(R.string.voice_cloud_stt_url), pCfg.sttBaseUrl, provider.defaultSttBaseUrl) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(sttBaseUrl = v) } }
+            }
+        }
+        CloudField(provider.id + "_stt_key", stringResource(R.string.voice_cloud_key), pCfg.apiKey, "", secret = true) { v ->
+            OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(apiKey = v) } }
+        }
+        if (provider.requiresApiKey && pCfg.apiKey.isBlank()) {
+            BasicText(stringResource(R.string.voice_cloud_key_required), style = Mono.copy(color = Palette.red, fontSize = TextSize.Small))
+        }
+        CloudField(provider.id + "_stt_model", stringResource(R.string.voice_cloud_stt_model), pCfg.sttModel, provider.defaultSttModel) { v ->
+            OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(sttModel = v) } }
+        }
+    }
+
+    if (ttsCloud) {
+        val provider = cfg.ttsProvider
+        val pCfg = cfg.ttsConfig
+        if (!sameProvider || !provider.hasSharedBaseUrl) {
+            CloudField(provider.id + "_tts_url", stringResource(R.string.voice_cloud_tts_url), pCfg.ttsBaseUrl, provider.defaultTtsBaseUrl) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(ttsBaseUrl = v) } }
+            }
+        }
+        if (!sameProvider) {
+            CloudField(provider.id + "_tts_key", stringResource(R.string.voice_cloud_key), pCfg.apiKey, "", secret = true) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(apiKey = v) } }
+            }
+            if (provider.requiresApiKey && pCfg.apiKey.isBlank()) {
+                BasicText(stringResource(R.string.voice_cloud_key_required), style = Mono.copy(color = Palette.red, fontSize = TextSize.Small))
+            }
+        }
+        if (provider.ttsUsesModel) {
+            CloudField(provider.id + "_tts_model", stringResource(R.string.voice_cloud_tts_model), pCfg.ttsModel, provider.defaultTtsModel) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(ttsModel = v) } }
+            }
+        }
+        if (provider.ttsUsesVoice) {
+            CloudField(provider.id + "_tts_voice", stringResource(R.string.voice_cloud_tts_voice), pCfg.ttsVoice, provider.defaultTtsVoice) { v ->
+                OnlineVoiceStore.update(context) { it.withProviderConfig(provider) { p -> p.copy(ttsVoice = v) } }
             }
         }
     }
@@ -1138,13 +1209,14 @@ private fun OnlineVoiceControls() {
 
 @Composable
 private fun CloudField(
+    key: String,
     label: String,
     value: String,
     placeholder: String,
     secret: Boolean = false,
     onChange: (String) -> Unit,
 ) {
-    var field by remember(label) { mutableStateOf(TextFieldValue(value)) }
+    var field by remember(key) { mutableStateOf(TextFieldValue(value)) }
     LaunchedEffect(value) {
         if (field.text != value) field = TextFieldValue(value)
     }
